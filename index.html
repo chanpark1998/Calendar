@@ -265,7 +265,7 @@
     border-radius: 50%; background: var(--urgent);
   }
 
-  /* Week Grid View (5d / 7d Toggle + Inline Day Schedule Below) */
+  /* Week Grid View */
   .week-nav-bar {
     display: flex; justify-content: space-between; align-items: center; gap: 6px;
     background: var(--surface); border: 1px solid var(--line); border-radius: 14px;
@@ -322,7 +322,7 @@
   .wk-ev.school { background: var(--blue-soft); border-left-color: var(--blue); }
   .wk-ev.work { background: var(--amber-soft); border-left-color: var(--amber); }
 
-  /* Google Calendar Style Month Grid + Inline Day Schedule Below */
+  /* Month Grid */
   .month-card {
     background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
     padding: 10px 8px; margin-bottom: 12px;
@@ -816,10 +816,10 @@
     <div class="sheet-handle"></div>
     <h3 style="margin:0 0 6px; font-size:17px;">Google Calendar Sync & Backup</h3>
     <p style="margin:0 0 12px; font-size:13px; color:var(--muted); line-height:1.45;">
-      Standalone local persistence is active with automatic midnight sequence rollover. Connect a Google Cloud OAuth 2.0 Web Client ID to sync events two-way with Google Calendar.
+      Connect your Google OAuth 2.0 Web Client ID to automatically sync all calendars (including Fall 2026 school deadlines and Top 3 items) into your Calendar and Tasks views.
     </p>
-    <input type="text" id="gcalClientIdInput" placeholder="Google OAuth Client ID (optional)">
-    <button type="button" class="primary-submit" id="connectGcalBtn" style="margin-bottom:10px;">Connect Google Account</button>
+    <input type="text" id="gcalClientIdInput" placeholder="Google OAuth Client ID">
+    <button type="button" class="primary-submit" id="connectGcalBtn" style="margin-bottom:10px;">Connect & Sync Google Account</button>
     <div class="two-col" style="margin-top:6px;">
       <button type="button" class="secondary-btn" id="exportJsonBtn">Export JSON</button>
       <button type="button" class="secondary-btn" id="importJsonBtn">Import JSON</button>
@@ -913,18 +913,9 @@
     syncSeqToGcal: true,
     gcalClientId: "",
     presets: JSON.parse(JSON.stringify(defaultPresets)),
-    events: [
-      { id: "e0", date: todayStr, title: "Last Day of Classes", allDay: true, start: "00:00", end: "23:59", cal: "school" },
-      { id: "e1", date: todayStr, title: "Final Exam & Desk Reset", allDay: false, start: "10:00", end: "12:00", cal: "school" },
-      { id: "e2", date: todayStr, title: "Evening Dinner", allDay: false, start: "18:30", end: "20:00", cal: "personal" },
-      { id: "e3", date: addDaysStr(todayStr, 1), title: "Day 1 Winter Break", allDay: true, start: "00:00", end: "23:59", cal: "personal" },
-      { id: "e4", date: addDaysStr(todayStr, 2), title: "Early Shift", allDay: false, start: "07:00", end: "14:00", cal: "work" }
-    ],
-    tasks: [
-      { id: "t1", title: "ERCOT price data pull script", due: addDaysStr(todayStr, 1), size: "M", category: "job", notes: "", done: false, doneAt: "", created: new Date().toISOString(), timerStart: null, totalMs: 0 },
-      { id: "t2", title: "Order wood desk alarm clock", due: addDaysStr(todayStr, 3), size: "S", category: "personal", notes: "", done: false, doneAt: "", created: new Date().toISOString(), timerStart: null, totalMs: 0 },
-      { id: "t3", title: "Pack for Seoul trip", due: addDaysStr(todayStr, 9), size: "L", category: "personal", notes: "", done: false, doneAt: "", created: new Date().toISOString(), timerStart: null, totalMs: 0 }
-    ]
+    events: [],
+    tasks: [],
+    completedAutoIds: []
   };
 
   let state = loadState();
@@ -945,7 +936,12 @@
       const raw = localStorage.getItem(STORE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw);
-        return Object.assign({}, defaultState, parsed);
+        const merged = Object.assign({}, defaultState, parsed);
+        if (!Array.isArray(merged.completedAutoIds)) merged.completedAutoIds = [];
+        // Strip legacy hardcoded demo tasks if untouched
+        merged.tasks = (merged.tasks || []).filter(t => !["t1", "t2", "t3"].includes(t.id));
+        merged.events = (merged.events || []).filter(e => !["e0", "e1", "e2", "e3", "e4"].includes(e.id));
+        return merged;
       }
     } catch (e) {}
     return JSON.parse(JSON.stringify(defaultState));
@@ -988,7 +984,7 @@
     }, 300);
   }
 
-  // ---------- Live Google Calendar REST API Layer ----------
+  // ---------- Live Google Calendar REST API Layer (All Calendars + Auto Tasks) ----------
   async function gcalApiRequest(method, path, bodyObj = null) {
     if (!gcalAccessToken) return null;
     try {
@@ -1007,33 +1003,129 @@
     }
   }
 
+  function inferTaskSize(title) {
+    const lower = title.toLowerCase();
+    if (lower.includes("exam") || lower.includes("project") || lower.includes("final") || lower.includes("quiz 3")) return "L";
+    if (lower.includes("reading") || lower.includes("lifegroup") || lower.includes("birthday")) return "S";
+    return "M";
+  }
+
+  function inferTaskCategory(title, calType) {
+    const lower = title.toLowerCase();
+    if (calType === "school" || /buan|sysm|exam|quiz|reading|project|research|konyar|class/.test(lower)) return "school";
+    if (/work|shift|ercot|job/.test(lower)) return "job";
+    if (/medicine|lucy|heartworm|flea/.test(lower)) return "chore";
+    return "personal";
+  }
+
   async function pullLiveGoogleEvents() {
     if (!gcalAccessToken) return;
-    pulseSyncStatus("Pulling Google Calendar...");
-    const timeMin = new Date(parseDateStr(addDaysStr(todayStr, -14))).toISOString();
+    pulseSyncStatus("Pulling calendars & deadlines...");
+    const timeMin = new Date(parseDateStr(addDaysStr(todayStr, -7))).toISOString();
     const timeMax = new Date(parseDateStr(addDaysStr(todayStr, 45))).toISOString();
-    const data = await gcalApiRequest("GET", `/calendars/primary/events?singleEvents=true&orderBy=startTime&timeMin=${encodeURIComponent(timeMin)}&timeMax=${encodeURIComponent(timeMax)}`);
-    if (data && Array.isArray(data.items)) {
-      const mapped = data.items.map(item => {
+
+    const calListData = await gcalApiRequest("GET", "/users/me/calendarList");
+    const calendars = (calListData && Array.isArray(calListData.items))
+      ? calListData.items.filter(c => !c.id.includes("#holiday@") && !c.id.includes("#contacts@"))
+      : [{ id: "primary", summary: "Primary" }];
+
+    const allMappedEvents = [];
+    const autoTasks = [];
+
+    for (const cal of calendars) {
+      const sumLower = (cal.summary || "").toLowerCase();
+      const calType = (sumLower.includes("fall") || sumLower.includes("school") || sumLower.includes("utd") || sumLower.includes("class"))
+        ? "school"
+        : (sumLower.includes("work") ? "work" : "personal");
+
+      const data = await gcalApiRequest(
+        "GET",
+        `/calendars/${encodeURIComponent(cal.id)}/events?singleEvents=true&orderBy=startTime&timeMin=${encodeURIComponent(timeMin)}&timeMax=${encodeURIComponent(timeMax)}`
+      );
+      if (!data || !Array.isArray(data.items)) continue;
+
+      data.items.forEach(item => {
         const isAllDay = Boolean(item.start && item.start.date);
         const date = isAllDay ? item.start.date : (item.start.dateTime || "").slice(0, 10);
         const start = isAllDay ? "00:00" : (item.start.dateTime || "").slice(11, 16);
         const end = isAllDay ? "23:59" : (item.end.dateTime || "").slice(11, 16);
-        return {
+        const title = item.summary || "(Untitled)";
+        const evCalType = title.toLowerCase() === "work" ? "work" : calType;
+
+        allMappedEvents.push({
           id: item.id,
           gcalId: item.id,
+          calendarId: cal.id,
           date,
-          title: item.summary || "(Untitled)",
+          title,
           allDay: isAllDay,
           start,
           end,
-          cal: "personal"
-        };
+          cal: evCalType
+        });
+
+        // 1. Parse items inside "📋 Top 3" daily summary events for today or future dates
+        if (title.includes("Top 3") && item.description && date >= todayStr) {
+          const lines = item.description.split("\n").map(l => l.trim()).filter(Boolean);
+          lines.forEach((line, idx) => {
+            const m = line.match(/^(?:[1-3]\.\s*|Next up:\s*)(.+)$/i);
+            if (m && m[1]) {
+              const cleanTitle = m[1].trim();
+              const autoId = `auto_top3_${date}_${cleanTitle.toLowerCase().replace(/[^a-z0-9]+/g, "_")}`;
+              const isDone = state.completedAutoIds.includes(autoId);
+              if (!autoTasks.some(t => t.title.toLowerCase() === cleanTitle.toLowerCase())) {
+                autoTasks.push({
+                  id: autoId,
+                  isAuto: true,
+                  title: cleanTitle,
+                  due: date,
+                  size: inferTaskSize(cleanTitle),
+                  category: inferTaskCategory(cleanTitle, "school"),
+                  notes: `From Top 3 (${date})`,
+                  done: isDone,
+                  doneAt: isDone ? new Date().toISOString() : "",
+                  created: new Date().toISOString(),
+                  timerStart: null,
+                  totalMs: 0
+                });
+              }
+            }
+          });
+        }
+
+        // 2. Convert upcoming all-day school deadlines & due items into Slack-ranked Tasks
+        const isDeadline = isAllDay && date >= todayStr && !title.includes("Top 3") && (
+          evCalType === "school" || /due|quiz|exam|project|reading|hw|medicine/i.test(title)
+        );
+        if (isDeadline && !/prepare for lifegroup/i.test(title)) {
+          const autoId = `auto_ev_${item.id}`;
+          const isDone = state.completedAutoIds.includes(autoId);
+          autoTasks.push({
+            id: autoId,
+            isAuto: true,
+            title,
+            due: date,
+            size: inferTaskSize(title),
+            category: inferTaskCategory(title, evCalType),
+            notes: item.description || `Synced from ${cal.summary || "Google Calendar"}`,
+            done: isDone,
+            doneAt: isDone ? new Date().toISOString() : "",
+            created: new Date().toISOString(),
+            timerStart: null,
+            totalMs: 0
+          });
+        }
       });
-      state.events = mapped;
-      saveState("Google Calendar updated");
-      renderAll();
     }
+
+    state.events = allMappedEvents;
+
+    // Preserve user's manual tasks and merge synced Google Calendar tasks
+    const manualTasks = (state.tasks || []).filter(t => !t.isAuto);
+    state.tasks = [...manualTasks, ...autoTasks];
+
+    saveState(`Synced ${autoTasks.length} calendar tasks`);
+    renderAll();
   }
 
   async function pushEventToGoogle(ev, isNew) {
@@ -1049,10 +1141,12 @@
       const created = await gcalApiRequest("POST", "/calendars/primary/events", payload);
       if (created && created.id) {
         ev.gcalId = created.id;
+        ev.calendarId = "primary";
         saveState();
       }
     } else if (ev.gcalId) {
-      await gcalApiRequest("PATCH", `/calendars/primary/events/${encodeURIComponent(ev.gcalId)}`, payload);
+      const targetCal = ev.calendarId || "primary";
+      await gcalApiRequest("PATCH", `/calendars/${encodeURIComponent(targetCal)}/events/${encodeURIComponent(ev.gcalId)}`, payload);
     }
   }
 
@@ -1457,7 +1551,7 @@
     }
   }
 
-  // ---------- Week View (5d / 7d Toggle + Inline Day Schedule Below) ----------
+  // ---------- Week View ----------
   function renderWeekView() {
     const span = state.weekSpan;
     const baseStart = addDaysStr(todayStr, state.weekOffset * span);
@@ -1562,7 +1656,7 @@
     mountDaySchedule($("weekInlineDayMount"), state.selectedDate, state.selectedDate === todayStr);
   }
 
-  // ---------- Google Calendar-Style Month View + Inline Day View Below ----------
+  // ---------- Month View ----------
   function renderMonthView() {
     const [yr, mo] = state.monthCursor.split("-").map(Number);
     const firstOfMonth = new Date(yr, mo - 1, 1);
@@ -1630,6 +1724,13 @@
   function toggleTaskDone(t) {
     t.done = !t.done;
     t.doneAt = t.done ? new Date().toISOString() : "";
+    if (t.isAuto) {
+      if (t.done && !state.completedAutoIds.includes(t.id)) {
+        state.completedAutoIds.push(t.id);
+      } else if (!t.done) {
+        state.completedAutoIds = state.completedAutoIds.filter(id => id !== t.id);
+      }
+    }
     if (t.done && t.timerStart) stopTimer(t);
     saveState();
     renderAll();
@@ -1897,7 +1998,6 @@
     }
 
     if (state.widgetMode === "split") {
-      // Split Medium (4x2)
       const lbl1 = document.createElement("div");
       lbl1.className = "widget-label";
       lbl1.textContent = "Split Medium (4x2) - Calendar Left + Interactive List Right";
@@ -1906,7 +2006,6 @@
       med.innerHTML = `<div class="w-split"><div class="w-left">${buildMiniCalendarHtml(true)}</div><div class="w-right"><div class="w-kicker">Interactive Queue</div></div></div>`;
       med.querySelector(".w-right").appendChild(buildChecklistEl(3));
 
-      // Split Large (4x4)
       const lbl2 = document.createElement("div");
       lbl2.className = "widget-label";
       lbl2.textContent = "Split Large (4x4) - Full Mini-Month + 6 Interactive Items";
@@ -1917,7 +2016,6 @@
 
       mount.append(lbl1, med, lbl2, lg);
     } else {
-      // Stacked Pair
       const lbl1 = document.createElement("div");
       lbl1.className = "widget-label";
       lbl1.textContent = "Widget 1: Calendar & Next Block (4x2)";
@@ -2088,7 +2186,8 @@
     if (!editingEventId) return;
     const target = state.events.find(x => x.id === editingEventId);
     if (target && target.gcalId) {
-      await gcalApiRequest("DELETE", `/calendars/primary/events/${encodeURIComponent(target.gcalId)}`);
+      const targetCal = target.calendarId || "primary";
+      await gcalApiRequest("DELETE", `/calendars/${encodeURIComponent(targetCal)}/events/${encodeURIComponent(target.gcalId)}`);
     }
     state.events = state.events.filter(x => x.id !== editingEventId);
     saveState("Deleted event from GCal");
@@ -2133,8 +2232,12 @@
     toast("Task added");
   };
 
-  // Sync & Portability Sheet
+  // Sync & Portability Sheet (upgraded to read all calendars)
   $("syncBtn").onclick = () => {
+    if (gcalAccessToken) {
+      pullLiveGoogleEvents();
+      return;
+    }
     $("gcalClientIdInput").value = state.gcalClientId || "";
     $("syncSheet").classList.add("open");
   };
@@ -2153,7 +2256,7 @@
     if (window.google && google.accounts && google.accounts.oauth2) {
       tokenClient = google.accounts.oauth2.initTokenClient({
         client_id: cid,
-        scope: "https://www.googleapis.com/auth/calendar.events",
+        scope: "https://www.googleapis.com/auth/calendar.readonly https://www.googleapis.com/auth/calendar.events",
         callback: (resp) => {
           if (resp && resp.access_token) {
             gcalAccessToken = resp.access_token;
