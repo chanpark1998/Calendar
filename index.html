@@ -158,18 +158,22 @@
   }
   .seq-step-item.done .mini-chk { background: var(--ok); border-color: var(--ok); }
   .step-txt { flex: 1; min-width: 0; overflow-wrap: anywhere; cursor: pointer; }
+  .step-inline-edit {
+    flex: 1; font-size: 15px; padding: 4px 7px; border: 1px solid var(--sage);
+    border-radius: 6px; background: var(--bg); color: var(--ink); min-width: 0;
+  }
   .step-act {
     border: 0; background: var(--chip); color: var(--muted); font-size: 11px; font-weight: 700;
-    padding: 3px 6px; border-radius: 6px; cursor: pointer;
+    padding: 4px 7px; border-radius: 6px; cursor: pointer;
   }
-  .add-step-row { display: flex; gap: 6px; margin-top: 8px; }
-  .add-step-row input {
+  .add-step-row, .inline-ramp-form { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+  .add-step-row input, .inline-ramp-form input {
     flex: 1; font-size: 16px; padding: 6px 9px; border: 1px solid var(--line);
-    border-radius: 8px; background: var(--bg); color: var(--ink);
+    border-radius: 8px; background: var(--bg); color: var(--ink); min-width: 120px;
   }
-  .add-step-row button {
+  .add-step-row button, .inline-ramp-form button {
     border: 0; background: var(--sage); color: #fff; font-size: 13px; font-weight: 600;
-    padding: 0 12px; border-radius: 8px; cursor: pointer;
+    padding: 6px 12px; border-radius: 8px; cursor: pointer;
   }
   .ramp-mgmt-row {
     display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap;
@@ -344,7 +348,7 @@
   }
   .month-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; }
   .m-cell {
-    min-height: 68px; border-radius: 9px; border: 1px solid var(--line);
+    min-height: 62px; border-radius: 9px; border: 1px solid var(--line);
     padding: 3px 2px; display: flex; flex-direction: column; align-items: stretch;
     cursor: pointer; background: var(--bg); overflow: hidden;
   }
@@ -406,14 +410,16 @@
 
   .task-drawer { display: none; padding: 0 12px 12px 48px; }
   .task-row.open .task-drawer { display: block; }
-  .task-drawer textarea {
-    width: 100%; min-height: 54px; border: 1px solid var(--line); border-radius: 10px;
-    background: var(--bg); color: var(--ink); font-size: 16px; padding: 8px; font-family: inherit;
+  .task-drawer input[type=text], .task-drawer textarea, .task-drawer select {
+    width: 100%; border: 1px solid var(--line); border-radius: 10px;
+    background: var(--bg); color: var(--ink); font-size: 15px; padding: 8px; font-family: inherit;
+    margin-bottom: 8px;
   }
+  .task-drawer textarea { min-height: 50px; margin-bottom: 0; }
   .drawer-controls { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 8px; }
-  .drawer-controls input[type=date] {
-    font-size: 16px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 9px;
-    background: var(--surface); color: var(--ink);
+  .drawer-controls input[type=date], .drawer-controls select {
+    font-size: 14px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 9px;
+    background: var(--surface); color: var(--ink); width: auto; margin-bottom: 0;
   }
   .seg { display: inline-flex; background: var(--chip); border-radius: 9px; padding: 2px; }
   .seg button {
@@ -425,6 +431,10 @@
     border: 1px solid var(--line); background: var(--sage-soft); color: var(--sage);
     font-size: 13px; font-weight: 600; padding: 6px 10px; border-radius: 9px; cursor: pointer;
   }
+  .reset-tm-btn {
+    border: 1px solid var(--line); background: var(--chip); color: var(--muted);
+    font-size: 12px; font-weight: 600; padding: 6px 9px; border-radius: 9px; cursor: pointer;
+  }
   .del-btn { margin-left: auto; border: 0; background: transparent; color: var(--urgent); font-size: 13px; font-weight: 600; cursor: pointer; }
 
   .stats-box {
@@ -433,71 +443,27 @@
   }
   .stats-box b { color: var(--ink); }
 
-  .widget-intro {
-    font-size: 13px; color: var(--muted); background: var(--surface); border: 1px solid var(--line);
-    border-radius: 14px; padding: 11px 13px; margin-bottom: 12px; line-height: 1.45;
+  /* Settings & Sync View */
+  .settings-card {
+    background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+    padding: 14px; margin-bottom: 12px;
   }
-  .widget-mode-bar {
-    display: grid; grid-template-columns: 1fr 1fr; background: var(--chip);
-    border-radius: 11px; padding: 3px; border: 1px solid var(--line); margin-bottom: 14px;
+  .settings-card h3 { margin: 0 0 6px; font-size: 16px; }
+  .settings-card p { margin: 0 0 10px; font-size: 13px; color: var(--muted); line-height: 1.45; }
+  .settings-card input[type=text], .settings-card select {
+    width: 100%; font-size: 15px; padding: 10px 12px; border: 1px solid var(--line);
+    border-radius: 11px; background: var(--bg); color: var(--ink); margin-bottom: 10px;
   }
-  .widget-mode-bar button {
-    border: 0; background: transparent; color: var(--muted); font-size: 13px; font-weight: 600;
-    padding: 7px; border-radius: 8px; cursor: pointer;
+  .status-row {
+    display: flex; justify-content: space-between; align-items: center;
+    font-size: 13px; padding: 8px 0; border-bottom: 1px solid var(--line);
   }
-  .widget-mode-bar button.on { background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,0.1); }
-  .widget-label {
-    font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em;
-    color: var(--muted); margin: 14px 4px 6px;
+  .status-row:last-child { border-bottom: 0; }
+  .status-pill {
+    font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 99px;
+    background: var(--sage-soft); color: var(--sage);
   }
-  .ios-widget {
-    background: var(--surface); border: 1px solid var(--line); border-radius: 24px;
-    padding: 14px; box-shadow: 0 6px 20px rgba(0,0,0,0.06);
-  }
-  .ios-med { min-height: 162px; }
-  .ios-lg { min-height: 326px; }
-  .w-split { display: grid; grid-template-columns: 1fr 1.15fr; gap: 12px; height: 100%; }
-  .w-left {
-    border-right: 1px solid var(--line); padding-right: 10px;
-    display: flex; flex-direction: column; justify-content: space-between;
-  }
-  .w-right { display: flex; flex-direction: column; justify-content: space-between; }
-  .w-kicker {
-    font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--sage);
-  }
-  .w-mini-month { margin-top: 6px; }
-  .w-mm-head { font-size: 11px; font-weight: 700; margin-bottom: 4px; display: flex; justify-content: space-between; }
-  .w-mm-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; text-align: center; font-size: 9px; }
-  .w-mm-dow { color: var(--muted); font-weight: 700; }
-  .w-mm-d { padding: 2px 0; border-radius: 4px; font-weight: 600; position: relative; }
-  .w-mm-d.today { background: var(--sage); color: #fff; }
-  .w-mm-d.has-dot::after {
-    content: ""; display: block; width: 3px; height: 3px; border-radius: 50%;
-    background: var(--amber); margin: 1px auto 0;
-  }
-  .w-mm-d.today.has-dot::after { background: #fff; }
-  .w-next-ev {
-    margin-top: 8px; padding: 6px 8px; border-radius: 9px; background: var(--chip); font-size: 11px;
-  }
-  .w-next-ev strong { display: block; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .w-next-ev span { color: var(--muted); font-size: 10px; }
-
-  .w-chk-list { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
-  .w-chk-item {
-    display: flex; align-items: center; gap: 7px; padding: 6px 8px; border-radius: 9px;
-    background: var(--bg); border: 1px solid var(--line); font-size: 12px; cursor: pointer;
-    text-align: left; color: var(--ink);
-  }
-  .w-chk-item.done { opacity: 0.55; text-decoration: line-through; }
-  .w-circle {
-    width: 15px; height: 15px; border-radius: 50%; border: 1.8px solid var(--sage); flex: none;
-  }
-  .w-chk-item.done .w-circle { background: var(--ok); border-color: var(--ok); }
-  .w-tag {
-    font-size: 9px; font-weight: 700; text-transform: uppercase; padding: 1px 4px;
-    border-radius: 4px; background: var(--sage-soft); color: var(--sage); margin-left: auto; flex: none;
-  }
-  .w-tag.urg { background: var(--urgent-soft); color: var(--urgent); }
+  .status-pill.warn { background: var(--amber-soft); color: var(--amber); }
 
   nav.bottom-nav {
     position: fixed; bottom: 0; left: 0; right: 0;
@@ -568,7 +534,12 @@
   .toast {
     position: fixed; top: calc(env(safe-area-inset-top) + 12px); left: 50%; transform: translateX(-50%);
     background: var(--ink); color: var(--bg); font-size: 13px; font-weight: 600;
-    padding: 8px 14px; border-radius: 99px; z-index: 40; display: none;
+    padding: 8px 16px; border-radius: 99px; z-index: 40; display: none;
+    box-shadow: 0 4px 14px rgba(0,0,0,0.2);
+  }
+  .toast button {
+    border: 0; background: transparent; color: var(--amber); font-weight: 700;
+    font-size: 13px; margin-left: 8px; cursor: pointer; text-decoration: underline;
   }
 </style>
 </head>
@@ -584,7 +555,7 @@
       </div>
       <button type="button" class="sync-pill" id="syncBtn">
         <span class="sync-dot" id="syncDot"></span>
-        <span id="syncText">GCal Synced</span>
+        <span id="syncText">Sync Now</span>
       </button>
     </div>
     <div class="top-row-2" id="calControlsRow">
@@ -654,6 +625,9 @@
     <div class="sec-head"><span class="dot" style="background:var(--line)"></span>No Date</div>
     <div class="card-list" id="listNodate"></div>
 
+    <div class="sec-head" id="doneTodayHead" style="display:none;"><span class="dot" style="background:var(--sage)"></span>Done for Today (Resets Midnight)</div>
+    <div class="card-list" id="listDoneToday" style="display:none;"></div>
+
     <div class="sec-head" id="doneToggleHead" style="cursor:pointer;">Done (expand)</div>
     <div class="card-list" id="listDone" style="display:none;"></div>
 
@@ -661,16 +635,58 @@
     <div class="stats-box" id="statsBox"></div>
   </section>
 
-  <!-- ==================== VIEW 3: INTERACTIVE IOS WIDGETS ==================== -->
-  <section class="view" id="viewWidgets">
-    <div class="widget-intro">
-      Interactive iOS Home Screen widget previews. Tap any checklist row on the right side to check off your active Sequence step or Urgent tasks live.
+  <!-- ==================== VIEW 3: SETTINGS & SYNC ==================== -->
+  <section class="view" id="viewSettings">
+    <div class="settings-card">
+      <h3>Google Account & Two-Way Sync</h3>
+      <p>Connects Google Calendar (all sub-calendars) and Google Tasks with read/write sync.</p>
+      <div class="status-row">
+        <span>Connection Status</span>
+        <span class="status-pill" id="settingsAuthStatus">Not Connected</span>
+      </div>
+      <div class="status-row">
+        <span>Last Sync</span>
+        <span id="settingsLastSync" style="color:var(--muted);">Never</span>
+      </div>
+      <div class="status-row" style="margin-bottom:10px;">
+        <span>Synced Calendars</span>
+        <span id="settingsCalCount" style="color:var(--muted);">0 calendars</span>
+      </div>
+      <input type="text" id="gcalClientIdInput" placeholder="Google OAuth 2.0 Web Client ID">
+      <div class="two-col">
+        <button type="button" class="primary-submit" id="connectGcalBtn" style="margin-top:0;">Authorize / Reconnect</button>
+        <button type="button" class="secondary-btn" id="forceSyncSettingsBtn">Sync Now</button>
+      </div>
     </div>
-    <div class="widget-mode-bar" id="widgetLayoutMode">
-      <button type="button" data-wmode="split" class="on">Split Widget (Left Cal + Right List)</button>
-      <button type="button" data-wmode="stacked">Stacked Pair</button>
+
+    <div class="settings-card">
+      <h3>Calendar & Ramp Defaults</h3>
+      <div class="status-row">
+        <span>School Sub-Calendar</span>
+        <select id="schoolCalSelect" style="width:auto; max-width:200px; margin-bottom:0; padding:5px 8px; font-size:13px;">
+          <option value="primary">Primary</option>
+        </select>
+      </div>
+      <div class="status-row">
+        <span>Auto-Switch Ramp at Rollover</span>
+        <input type="checkbox" id="autoRampToggle" checked>
+      </div>
+      <div class="status-row">
+        <span>Show Sequence Block on Timeline</span>
+        <input type="checkbox" id="syncSeqGcalSettings" checked>
+      </div>
     </div>
-    <div id="widgetPreviewMount"></div>
+
+    <div class="settings-card">
+      <h3>Data Backup & Reset</h3>
+      <p>Export a local JSON snapshot of your ramps, custom tasks, commute overrides, and logged timers.</p>
+      <div class="two-col" style="margin-bottom:8px;">
+        <button type="button" class="secondary-btn" id="exportJsonBtn">Export JSON</button>
+        <button type="button" class="secondary-btn" id="importJsonBtn">Import JSON</button>
+      </div>
+      <button type="button" class="secondary-btn" id="restoreDismissedBtn" style="font-size:13px; color:var(--muted);">Restore Dismissed Calendar Tasks</button>
+      <input type="file" id="importFileInput" accept="application/json" style="display:none;">
+    </div>
   </section>
 </main>
 
@@ -697,19 +713,19 @@
       <button type="button" class="text-link" id="resetSeqBtn">Reset Chain</button>
     </div>
     <div class="seq-drawer" id="seqDrawer">
-      <div class="preset-row" id="seqPresetRow"></div>
       <div id="seqFullList"></div>
       <div class="add-step-row">
         <input type="text" id="newSeqStepInput" placeholder="Add sequence step...">
         <button type="button" id="addSeqStepBtn">Add</button>
       </div>
+      <div id="inlineRampFormMount"></div>
       <div class="ramp-mgmt-row">
         <button type="button" class="step-act" id="newRampPresetBtn">+ Custom Ramp</button>
         <button type="button" class="step-act" id="renameRampPresetBtn">Rename Ramp</button>
         <button type="button" class="step-act" id="deleteRampPresetBtn" style="color:var(--urgent); display:none;">Delete Ramp</button>
       </div>
       <div class="gcal-toggle">
-        <span>Sync Sequence Launch Block to GCal</span>
+        <span>Show Sequence Block on Timeline</span>
         <input type="checkbox" id="syncSeqGcal" checked>
       </div>
     </div>
@@ -746,9 +762,9 @@
     <span>Tasks</span>
     <span class="nav-badge" id="urgentBadge" style="display:none;">0</span>
   </button>
-  <button type="button" class="nav-btn" data-tab="Widgets">
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
-    <span>Widgets</span>
+  <button type="button" class="nav-btn" data-tab="Settings">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+    <span>Settings</span>
   </button>
   <button type="button" class="nav-btn add-primary" id="openAddSheet">
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
@@ -767,6 +783,14 @@
 
     <form id="formEvent">
       <input type="text" id="evTitle" placeholder="Event title (e.g., Study or Dinner)" required>
+      <div class="two-col">
+        <input type="date" id="evDate">
+        <select id="evCal">
+          <option value="personal">Personal Cal</option>
+          <option value="school">School Cal</option>
+          <option value="work">Work Cal</option>
+        </select>
+      </div>
       <input type="text" id="evLocation" placeholder="Location (optional, e.g., Campus or Church)">
       <div class="chip-row" id="evCommuteChips">
         <button type="button" class="qchip on" data-commute="auto">Auto Drive</button>
@@ -774,13 +798,8 @@
         <button type="button" class="qchip" data-commute="25">Local (25m)</button>
         <button type="button" class="qchip" data-commute="40">Campus/Work (40m)</button>
       </div>
-      <div class="two-col">
-        <button type="button" class="qchip" id="evAlldayToggle" style="width:100%; margin-bottom:10px;">All-Day: Off</button>
-        <select id="evCal">
-          <option value="personal">Personal Cal</option>
-          <option value="school">School Cal</option>
-          <option value="work">Work Cal</option>
-        </select>
+      <div class="chip-row">
+        <button type="button" class="qchip" id="evAlldayToggle">All-Day: Off</button>
       </div>
       <div class="time-pair-row" id="evTimeRow">
         <input type="time" id="evStart" value="15:00" aria-label="Start time">
@@ -841,39 +860,25 @@
   </div>
 </div>
 
-<!-- Data Portability & Google Calendar OAuth2 Modal -->
-<div class="sheet-backdrop" id="syncSheet">
-  <div class="sheet">
-    <div class="sheet-handle"></div>
-    <h3 style="margin:0 0 6px; font-size:17px;">Google Calendar Sync & Backup</h3>
-    <p style="margin:0 0 12px; font-size:13px; color:var(--muted); line-height:1.45;">
-      Connect your Google OAuth 2.0 Web Client ID to automatically sync all calendars (including Fall 2026 school deadlines, Google Tasks, and Top 3 items) into your Calendar and Tasks views.
-    </p>
-    <input type="text" id="gcalClientIdInput" placeholder="Google OAuth Client ID">
-    <button type="button" class="primary-submit" id="connectGcalBtn" style="margin-bottom:10px;">Connect & Sync Google Account</button>
-    <div class="two-col" style="margin-top:6px;">
-      <button type="button" class="secondary-btn" id="exportJsonBtn">Export JSON</button>
-      <button type="button" class="secondary-btn" id="importJsonBtn">Import JSON</button>
-    </div>
-    <input type="file" id="importFileInput" accept="application/json" style="display:none;">
-  </div>
-</div>
-
 <script>
 (function () {
   const SIZE_HRS = { S: 0.75, M: 1.5, L: 4.5, XL: 8 };
   const SIZE_LABEL = { S: "Small", M: "Medium", L: "Large", XL: "XL" };
   const CAT_LABEL = { personal: "Personal", errand: "Errand", chore: "Chore", school: "School", job: "Job Search" };
   const STORE_KEY = "today_standalone_pwa_v1";
+  const SCOPE_VER = "v2_tasks_rw";
   const START_HOUR = 6;
-  const END_HOUR = 23;
-  const PX_PER_HOUR = 56;
+  const END_HOUR = 24;
+  const PX_PER_HOUR = 54;
   const WK_PX_PER_HOUR = 34;
 
   const $ = (id) => document.getElementById(id);
 
   function localDateStr(d = new Date()) {
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  }
+  function localTimeStr(d = new Date()) {
+    return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
   }
   function parseDateStr(ds) {
     const [y, m, d] = ds.split("-").map(Number);
@@ -885,8 +890,13 @@
     return localDateStr(dt);
   }
   function toMins(hhmm) {
+    if (!hhmm) return 0;
     const [h, m] = hhmm.split(":").map(Number);
-    return h * 60 + m;
+    return (h === 0 && m === 0) ? 0 : h * 60 + m;
+  }
+  function toEndMins(hhmm) {
+    const m = toMins(hhmm);
+    return m === 0 ? 24 * 60 : m;
   }
   function fromMins(mins) {
     const c = Math.max(0, Math.min(23 * 60 + 59, mins));
@@ -897,6 +907,13 @@
     const ap = h >= 12 ? "PM" : "AM";
     h = h % 12 || 12;
     return `${h}:${String(m).padStart(2, "0")} ${ap}`;
+  }
+  function escHtml(str) {
+    return String(str || "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
   }
 
   let todayStr = localDateStr();
@@ -945,25 +962,34 @@
 
   const defaultState = {
     lastActiveDate: todayStr,
+    lastRampAutoDate: "",
     selectedDate: todayStr,
     calSubView: "day",
     weekSpan: 5,
     weekOffset: 0,
     monthCursor: todayStr.slice(0, 7),
-    widgetMode: "split",
     activePreset: "school",
     includeGym: true,
+    autoRampSwitch: true,
     syncSeqToGcal: true,
     gcalClientId: "",
+    schoolCalendarId: "primary",
+    defaultTaskListId: "@default",
+    calendarsMeta: [],
+    lastSyncAt: "",
     presets: JSON.parse(JSON.stringify(defaultPresets)),
     events: [],
+    eventCommuteOverrides: {},
     tasks: [],
-    completedAutoIds: []
+    completedAutoIds: [],
+    dismissedAutoIds: []
   };
 
   let state = loadState();
   let activeTab = "Calendar";
   let openTaskId = null;
+  let editingStepId = null;
+  let inlineRampMode = null; // null | "create" | "rename"
   let editingEventId = null;
   let editingAllDay = false;
   let selectedEvDur = 60;
@@ -976,8 +1002,10 @@
   let tickInterval = null;
   let gcalAccessToken = localStorage.getItem("today_gcal_token") || null;
   let gcalTokenExpiry = Number(localStorage.getItem("today_gcal_expiry") || 0);
+  let gcalScopeVer = localStorage.getItem("today_gcal_scope_ver") || "";
   let tokenClient = null;
   let silentRefreshInFlight = false;
+  let undoSnapshot = null;
 
   function inferCommuteMins(title = "", location = "", commuteOverride = "auto") {
     if (commuteOverride !== "auto" && commuteOverride !== undefined && commuteOverride !== null) {
@@ -1007,23 +1035,36 @@
     return { preset: "break", gym: defaultGym };
   }
 
+  function applyAutoRampIfNeeded(force = false) {
+    if (!state.autoRampSwitch) return;
+    if (!force && state.lastRampAutoDate === todayStr) return;
+    const rec = autoSelectRampForDate(todayStr);
+    if (state.presets[rec.preset]) {
+      state.activePreset = rec.preset;
+      state.includeGym = rec.gym;
+      state.lastRampAutoDate = todayStr;
+    }
+  }
+
   function setGcalToken(token, expiresInSec = 3500) {
     gcalAccessToken = token;
     gcalTokenExpiry = Date.now() + (expiresInSec - 120) * 1000;
     if (token) {
       localStorage.setItem("today_gcal_token", token);
       localStorage.setItem("today_gcal_expiry", String(gcalTokenExpiry));
+      localStorage.setItem("today_gcal_scope_ver", SCOPE_VER);
+      gcalScopeVer = SCOPE_VER;
     } else {
       localStorage.removeItem("today_gcal_token");
       localStorage.removeItem("today_gcal_expiry");
     }
   }
 
-  function ensureTokenClient(onSuccess) {
+  function ensureTokenClient(onSuccess, onError) {
     if (!state.gcalClientId || !(window.google && google.accounts && google.accounts.oauth2)) return null;
     tokenClient = google.accounts.oauth2.initTokenClient({
       client_id: state.gcalClientId,
-      scope: "https://www.googleapis.com/auth/calendar.readonly https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/tasks.readonly",
+      scope: "https://www.googleapis.com/auth/calendar.readonly https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/tasks",
       callback: (resp) => {
         silentRefreshInFlight = false;
         if (resp && resp.access_token) {
@@ -1033,14 +1074,17 @@
       },
       error_callback: () => {
         silentRefreshInFlight = false;
+        if (onError) onError();
       }
     });
     return tokenClient;
   }
 
   function trySilentTokenRefresh(onRefreshed) {
-    if (silentRefreshInFlight || !state.gcalClientId) return false;
-    const tc = ensureTokenClient(onRefreshed);
+    if (silentRefreshInFlight || !state.gcalClientId || gcalScopeVer !== SCOPE_VER) return false;
+    const tc = ensureTokenClient(onRefreshed, () => {
+      updateSyncPillUi();
+    });
     if (!tc) return false;
     silentRefreshInFlight = true;
     try {
@@ -1059,20 +1103,16 @@
         const parsed = JSON.parse(raw);
         const merged = Object.assign({}, defaultState, parsed);
         if (!Array.isArray(merged.completedAutoIds)) merged.completedAutoIds = [];
+        if (!Array.isArray(merged.dismissedAutoIds)) merged.dismissedAutoIds = [];
+        if (!Array.isArray(merged.calendarsMeta)) merged.calendarsMeta = [];
+        if (!merged.eventCommuteOverrides) merged.eventCommuteOverrides = {};
         if (typeof merged.includeGym !== "boolean") merged.includeGym = true;
+        if (typeof merged.autoRampSwitch !== "boolean") merged.autoRampSwitch = true;
         if (merged.presets) {
-          if (!merged.presets.school) {
-            merged.presets.school = JSON.parse(JSON.stringify(defaultPresets.school));
-          }
-          if (merged.presets.nogym) {
-            delete merged.presets.nogym;
-          }
-          if (merged.presets.break && merged.presets.break.name === "Gym Day") {
-            merged.presets.break.name = "Winter Break";
-          }
-          if (!merged.presets[merged.activePreset]) {
-            merged.activePreset = "school";
-          }
+          if (!merged.presets.school) merged.presets.school = JSON.parse(JSON.stringify(defaultPresets.school));
+          if (merged.presets.nogym) delete merged.presets.nogym;
+          if (merged.presets.break && merged.presets.break.name === "Gym Day") merged.presets.break.name = "Winter Break";
+          if (!merged.presets[merged.activePreset]) merged.activePreset = "school";
         }
         merged.tasks = (merged.tasks || []).filter(t => !["t1", "t2", "t3"].includes(t.id));
         merged.events = (merged.events || []).filter(e => !["e0", "e1", "e2", "e3", "e4"].includes(e.id));
@@ -1084,7 +1124,11 @@
 
   function saveState(syncMsg) {
     localStorage.setItem(STORE_KEY, JSON.stringify(state));
-    if (syncMsg) pulseSyncStatus(syncMsg);
+    if (syncMsg) toast(syncMsg);
+  }
+
+  function captureUndoSnapshot(label) {
+    undoSnapshot = { label, json: JSON.stringify(state) };
   }
 
   function performDailyRolloverIfNeeded() {
@@ -1105,36 +1149,52 @@
           if (t.due) t.due = addDaysStr(t.due, stepDays);
         }
       });
-      const rec = autoSelectRampForDate(current);
-      state.activePreset = rec.preset;
-      state.includeGym = rec.gym;
+      applyAutoRampIfNeeded(true);
       state.lastActiveDate = current;
       state.selectedDate = current;
       saveState();
     }
   }
 
-  function toast(msg) {
+  function toast(msg, withUndo = false) {
     const t = $("toast");
-    t.textContent = msg;
+    t.replaceChildren();
+    const span = document.createElement("span");
+    span.textContent = msg;
+    t.appendChild(span);
+    if (withUndo && undoSnapshot) {
+      const uBtn = document.createElement("button");
+      uBtn.type = "button";
+      uBtn.textContent = "Undo";
+      uBtn.onclick = () => {
+        if (!undoSnapshot) return;
+        state = JSON.parse(undoSnapshot.json);
+        undoSnapshot = null;
+        t.style.display = "none";
+        saveState("Restored");
+        renderAll();
+      };
+      t.appendChild(uBtn);
+    }
     t.style.display = "block";
     clearTimeout(t._tm);
-    t._tm = setTimeout(() => { t.style.display = "none"; }, 2200);
+    t._tm = setTimeout(() => { t.style.display = "none"; }, withUndo ? 4500 : 2300);
   }
 
-  function pulseSyncStatus(msg) {
+  function updateSyncPillUi(isBusy = false) {
     const dot = $("syncDot"), txt = $("syncText");
-    dot.classList.add("busy");
-    txt.textContent = "Syncing...";
-    setTimeout(() => {
-      dot.classList.remove("busy");
-      txt.textContent = gcalAccessToken ? "GCal Live" : "GCal Synced";
-      if (msg) toast(msg);
-    }, 300);
+    if (isBusy) {
+      dot.className = "sync-dot busy";
+      txt.textContent = "Syncing...";
+      return;
+    }
+    const isLive = Boolean(gcalAccessToken && Date.now() < gcalTokenExpiry && gcalScopeVer === SCOPE_VER);
+    dot.className = isLive ? "sync-dot" : "sync-dot off";
+    txt.textContent = isLive ? "Sync Live" : "Reconnect";
   }
 
   async function googleApiRequest(baseUrl, method, path, bodyObj = null) {
-    if (!gcalAccessToken) return null;
+    if (!gcalAccessToken) return { ok: false, status: 401, data: null };
     try {
       const res = await fetch(`${baseUrl}${path}`, {
         method,
@@ -1144,16 +1204,16 @@
         },
         body: bodyObj ? JSON.stringify(bodyObj) : null
       });
-      if (res.status === 401) {
+      if (res.status === 401 || res.status === 403) {
         setGcalToken(null);
-        const started = trySilentTokenRefresh(() => pullLiveGoogleEvents());
-        if (!started) pulseSyncStatus("Tap GCal Synced to reconnect");
-        return null;
+        updateSyncPillUi(false);
+        return { ok: false, status: res.status, data: null };
       }
-      if (!res.ok) return null;
-      return method === "DELETE" ? true : await res.json();
+      if (!res.ok) return { ok: false, status: res.status, data: null };
+      const data = (method === "DELETE" || res.status === 204) ? true : await res.json();
+      return { ok: true, status: res.status, data };
     } catch (e) {
-      return null;
+      return { ok: false, status: 0, data: null };
     }
   }
 
@@ -1180,54 +1240,112 @@
     return "personal";
   }
 
-  async function pullLiveGoogleEvents() {
-    if (!gcalAccessToken) return;
-    pulseSyncStatus("Pulling calendars, tasks & deadlines...");
+  async function pullLiveGoogleEvents(silent = false) {
+    if (!gcalAccessToken) {
+      updateSyncPillUi(false);
+      return;
+    }
+    updateSyncPillUi(true);
     const timeMin = new Date(parseDateStr(addDaysStr(todayStr, -7))).toISOString();
-    const timeMax = new Date(parseDateStr(addDaysStr(todayStr, 45))).toISOString();
+    const timeMax = new Date(parseDateStr(addDaysStr(todayStr, 50))).toISOString();
 
-    const calListData = await gcalApiRequest("GET", "/users/me/calendarList");
-    const calendars = (calListData && Array.isArray(calListData.items))
-      ? calListData.items.filter(c => !c.id.includes("#holiday@") && !c.id.includes("#contacts@"))
-      : [{ id: "primary", summary: "Primary" }];
+    const calListRes = await gcalApiRequest("GET", "/users/me/calendarList");
+    if (!calListRes.ok) {
+      updateSyncPillUi(false);
+      if (!silent) {
+        if (calListRes.status === 401 || calListRes.status === 403) {
+          toast("Permissions updated - tap Authorize in Settings");
+          switchTab("Settings");
+        } else {
+          toast("Sync failed (offline or network error)");
+        }
+      }
+      return;
+    }
+
+    const calendars = Array.isArray(calListRes.data.items)
+      ? calListDataFilter(calListRes.data.items)
+      : [{ id: "primary", summary: "Primary", accessRole: "owner" }];
+
+    state.calendarsMeta = calendars.map(c => ({ id: c.id, summary: c.summary || c.id, accessRole: c.accessRole || "reader" }));
+    const autoSchoolCal = calendars.find(c => /fall|school|utd|class/i.test(c.summary || ""));
+    if (autoSchoolCal && (!state.schoolCalendarId || state.schoolCalendarId === "primary")) {
+      state.schoolCalendarId = autoSchoolCal.id;
+    }
 
     const allMappedEvents = [];
     const autoTasks = [];
 
     for (const cal of calendars) {
       const sumLower = (cal.summary || "").toLowerCase();
-      const calType = (sumLower.includes("fall") || sumLower.includes("school") || sumLower.includes("utd") || sumLower.includes("class"))
+      const calType = (cal.id === state.schoolCalendarId || /fall|school|utd|class/.test(sumLower))
         ? "school"
         : (sumLower.includes("work") ? "work" : "personal");
 
-      const data = await gcalApiRequest(
+      const evRes = await gcalApiRequest(
         "GET",
         `/calendars/${encodeURIComponent(cal.id)}/events?singleEvents=true&orderBy=startTime&timeMin=${encodeURIComponent(timeMin)}&timeMax=${encodeURIComponent(timeMax)}`
       );
-      if (!data || !Array.isArray(data.items)) continue;
+      if (!evRes.ok || !Array.isArray(evRes.data.items)) continue;
 
-      data.items.forEach(item => {
+      evRes.data.items.forEach(item => {
         const isAllDay = Boolean(item.start && item.start.date);
-        const date = isAllDay ? item.start.date : (item.start.dateTime || "").slice(0, 10);
-        const start = isAllDay ? "00:00" : (item.start.dateTime || "").slice(11, 16);
-        const end = isAllDay ? "23:59" : (item.end.dateTime || "").slice(11, 16);
         const title = item.summary || "(Untitled)";
         const location = item.location || "";
         const evCalType = title.toLowerCase() === "work" ? "work" : calType;
+        const overrideMode = state.eventCommuteOverrides[item.id] || "auto";
+        const cMins = isAllDay ? 0 : inferCommuteMins(title, location, overrideMode);
 
-        allMappedEvents.push({
-          id: item.id,
-          gcalId: item.id,
-          calendarId: cal.id,
-          date,
-          title,
-          location,
-          commuteMins: isAllDay ? 0 : inferCommuteMins(title, location, "auto"),
-          allDay: isAllDay,
-          start,
-          end,
-          cal: evCalType
-        });
+        if (isAllDay) {
+          // Expand multi-day all-day events across each day in range (end.date is exclusive in GCal)
+          const startDs = item.start.date;
+          const endExclDs = item.end && item.end.date ? item.end.date : addDaysStr(startDs, 1);
+          let curDs = startDs;
+          let guard = 0;
+          while (curDs < endExclDs && guard < 31) {
+            allMappedEvents.push({
+              id: curDs === startDs ? item.id : `${item.id}_${curDs}`,
+              gcalId: item.id,
+              calendarId: cal.id,
+              accessRole: cal.accessRole || "reader",
+              date: curDs,
+              title,
+              location,
+              commuteMins: 0,
+              commuteMode: "auto",
+              allDay: true,
+              start: "00:00",
+              end: "23:59",
+              cal: evCalType
+            });
+            curDs = addDaysStr(curDs, 1);
+            guard++;
+          }
+        } else {
+          // Parse ISO timestamps into device local timezone accurately
+          const sDt = new Date(item.start.dateTime);
+          const eDt = new Date(item.end.dateTime);
+          const date = localDateStr(sDt);
+          const start = localTimeStr(sDt);
+          const end = localTimeStr(eDt);
+          allMappedEvents.push({
+            id: item.id,
+            gcalId: item.id,
+            calendarId: cal.id,
+            accessRole: cal.accessRole || "reader",
+            date,
+            title,
+            location,
+            commuteMins: cMins,
+            commuteMode: overrideMode,
+            allDay: false,
+            start,
+            end,
+            cal: evCalType
+          });
+        }
+
+        const primaryDate = isAllDay ? item.start.date : localDateStr(new Date(item.start.dateTime));
 
         function extractEmbeddedDate(txt, fallbackDate) {
           const md = txt.match(/\b(1[0-2]|[1-9])\/([1-9]|[12]\d|3[01])\b/);
@@ -1238,17 +1356,18 @@
           return `${yr}-${mo}-${dy}`;
         }
 
-        if (title.includes("Top 3") && item.description && date >= todayStr) {
+        if (title.includes("Top 3") && item.description && primaryDate >= todayStr) {
           const lines = item.description.split("\n").map(l => l.trim()).filter(Boolean);
           lines.forEach(line => {
             const m = line.match(/^(?:[1-3]\.\s*|Next up:\s*)(.+)$/i);
             if (m && m[1]) {
               const cleanTitle = m[1].trim();
-              let resolvedDue = extractEmbeddedDate(cleanTitle, date);
-              if (/sysm\s*6305/i.test(cleanTitle) && /reading|quiz/i.test(cleanTitle) && resolvedDue !== date) {
+              let resolvedDue = extractEmbeddedDate(cleanTitle, primaryDate);
+              if (/sysm\s*6305/i.test(cleanTitle) && /reading|quiz/i.test(cleanTitle) && resolvedDue !== primaryDate) {
                 resolvedDue = addDaysStr(resolvedDue, -1);
               }
               const autoId = `auto_top3_${resolvedDue}_${cleanTitle.toLowerCase().replace(/[^a-z0-9]+/g, "_")}`;
+              if (state.dismissedAutoIds.includes(autoId)) return;
               const isDone = state.completedAutoIds.includes(autoId);
               if (!autoTasks.some(t => t.title.toLowerCase() === cleanTitle.toLowerCase() && t.due === resolvedDue)) {
                 autoTasks.push({
@@ -1258,7 +1377,7 @@
                   due: resolvedDue,
                   size: inferTaskSize(cleanTitle),
                   category: inferTaskCategory(cleanTitle, "school"),
-                  notes: `From Top 3 (${date})`,
+                  notes: `From Top 3 (${primaryDate})`,
                   done: isDone,
                   doneToday: false,
                   doneAt: isDone ? new Date().toISOString() : "",
@@ -1271,13 +1390,14 @@
           });
         }
 
-        const isDeadline = isAllDay && date >= todayStr && !title.includes("Top 3") && (
+        const isDeadline = isAllDay && primaryDate >= todayStr && !title.includes("Top 3") && (
           evCalType === "school" || /due|quiz|exam|project|reading|hw|medicine|401k|rollover/i.test(title)
         );
         if (isDeadline && !/prepare for lifegroup/i.test(title)) {
           const isSysmReading = /sysm\s*6305/i.test(title) && /reading|quiz/i.test(title);
-          const effectiveDue = isSysmReading ? addDaysStr(date, -1) : date;
+          const effectiveDue = isSysmReading ? addDaysStr(primaryDate, -1) : primaryDate;
           const autoId = `auto_ev_${item.id}`;
+          if (state.dismissedAutoIds.includes(autoId)) return;
           const isDone = state.completedAutoIds.includes(autoId);
           autoTasks.push({
             id: autoId,
@@ -1298,28 +1418,34 @@
       });
     }
 
-    // Also pull native Google Tasks (which appear as Tasks on Google Calendar!)
-    const taskListsData = await gtasksApiRequest("GET", "/users/@me/lists");
-    if (taskListsData && Array.isArray(taskListsData.items)) {
-      for (const tList of taskListsData.items) {
-        const tasksData = await gtasksApiRequest(
+    // Pull native Google Tasks (two-way sync)
+    const taskListsRes = await gtasksApiRequest("GET", "/users/@me/lists");
+    if (taskListsRes.ok && Array.isArray(taskListsRes.data.items)) {
+      if (taskListsRes.data.items.length) {
+        state.defaultTaskListId = taskListsRes.data.items[0].id;
+      }
+      for (const tList of taskListsRes.data.items) {
+        const tasksRes = await gtasksApiRequest(
           "GET",
           `/lists/${encodeURIComponent(tList.id)}/tasks?showCompleted=false&showHidden=false`
         );
-        if (!tasksData || !Array.isArray(tasksData.items)) continue;
-        tasksData.items.forEach(gt => {
+        if (!tasksRes.ok || !Array.isArray(tasksRes.data.items)) continue;
+        tasksRes.data.items.forEach(gt => {
           if (!gt.title) return;
-          const dueStr = gt.due ? gt.due.slice(0, 10) : "";
           const autoId = `auto_gtask_${gt.id}`;
+          if (state.dismissedAutoIds.includes(autoId)) return;
+          const dueStr = gt.due ? gt.due.slice(0, 10) : "";
           const isDone = state.completedAutoIds.includes(autoId);
           autoTasks.push({
             id: autoId,
             isAuto: true,
+            gtaskId: gt.id,
+            gtaskListId: tList.id,
             title: gt.title.trim(),
             due: dueStr,
             size: inferTaskSize(gt.title),
             category: inferTaskCategory(gt.title, "personal"),
-            notes: gt.notes || `Synced from Google Tasks (${tList.title || "Tasks"})`,
+            notes: gt.notes || `Google Tasks (${tList.title || "Tasks"})`,
             done: isDone,
             doneToday: false,
             doneAt: isDone ? new Date().toISOString() : "",
@@ -1339,23 +1465,25 @@
       const label = kDt.toLocaleDateString(undefined, { month: "numeric", day: "numeric" });
       const kTitle = `Konyar research prep (${label} meeting)`;
       const autoId = `auto_konyar_${nextKonyar.date}`;
-      const isDone = state.completedAutoIds.includes(autoId);
-      if (!autoTasks.some(t => /konyar research/i.test(t.title))) {
-        autoTasks.push({
-          id: autoId,
-          isAuto: true,
-          title: kTitle,
-          due: nextKonyar.date,
-          size: "L",
-          category: "school",
-          notes: `Auto-generated weekly prep for ${nextKonyar.date} at ${fmt12(nextKonyar.start)}`,
-          done: isDone,
-          doneToday: false,
-          doneAt: isDone ? new Date().toISOString() : "",
-          created: new Date().toISOString(),
-          timerStart: null,
-          totalMs: 0
-        });
+      if (!state.dismissedAutoIds.includes(autoId)) {
+        const isDone = state.completedAutoIds.includes(autoId);
+        if (!autoTasks.some(t => /konyar research/i.test(t.title))) {
+          autoTasks.push({
+            id: autoId,
+            isAuto: true,
+            title: kTitle,
+            due: nextKonyar.date,
+            size: "L",
+            category: "school",
+            notes: `Auto-generated weekly prep for ${nextKonyar.date} at ${fmt12(nextKonyar.start)}`,
+            done: isDone,
+            doneToday: false,
+            doneAt: isDone ? new Date().toISOString() : "",
+            created: new Date().toISOString(),
+            timerStart: null,
+            totalMs: 0
+          });
+        }
       }
     }
 
@@ -1388,12 +1516,11 @@
         dedupedAuto.push(t);
       } else {
         const existing = dedupedAuto[matchIdx];
-        if (t.id.startsWith("auto_ev_") && !existing.id.startsWith("auto_ev_")) {
+        if ((t.id.startsWith("auto_ev_") || t.id.startsWith("auto_gtask_")) && existing.id.startsWith("auto_top3_")) {
           dedupedAuto[matchIdx] = {
             ...t,
             due: t.due || existing.due,
-            done: existing.done || t.done,
-            notes: `${t.notes} (also in Top 3)`
+            done: existing.done || t.done
           };
         } else {
           existing.due = existing.due || t.due;
@@ -1408,12 +1535,31 @@
     const manualTasks = (state.tasks || []).filter(t => !t.isAuto);
     const hydratedAuto = dedupedAuto.map(t => {
       const prev = existingById.get(t.id);
-      return prev ? Object.assign({}, t, { doneToday: Boolean(prev.doneToday), totalMs: prev.totalMs || 0 }) : t;
+      return prev ? Object.assign({}, t, {
+        doneToday: Boolean(prev.doneToday),
+        totalMs: prev.totalMs || 0,
+        size: prev.size || t.size,
+        notes: prev.notes || t.notes
+      }) : t;
     });
     state.tasks = [...manualTasks, ...hydratedAuto];
+    state.lastSyncAt = new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 
-    saveState(`Synced ${dedupedAuto.length} tasks & deadlines`);
+    // Re-evaluate today's suggested ramp now that live calendar events are loaded
+    applyAutoRampIfNeeded(false);
+
+    updateSyncPillUi(false);
+    saveState(silent ? null : `Synced ${dedupedAuto.length} tasks & deadlines`);
     renderAll();
+  }
+
+  function calListDataFilter(items) {
+    return items.filter(c => !c.id.includes("#holiday@") && !c.id.includes("#contacts@"));
+  }
+
+  function targetCalendarIdForCategory(calCat) {
+    if (calCat === "school" && state.schoolCalendarId) return state.schoolCalendarId;
+    return "primary";
   }
 
   function buildRrule(repeatCode) {
@@ -1426,7 +1572,7 @@
   }
 
   async function pushEventToGoogle(ev, isNew) {
-    if (!gcalAccessToken) return;
+    if (!gcalAccessToken) return false;
     const payload = ev.allDay
       ? { summary: ev.title, location: ev.location || undefined, start: { date: ev.date }, end: { date: addDaysStr(ev.date, 1) } }
       : {
@@ -1438,16 +1584,31 @@
     const rrule = buildRrule(ev.repeat);
     if (rrule) payload.recurrence = rrule;
     if (isNew) {
-      const created = await gcalApiRequest("POST", "/calendars/primary/events", payload);
-      if (created && created.id) {
-        ev.gcalId = created.id;
-        ev.calendarId = "primary";
+      const targetCal = targetCalendarIdForCategory(ev.cal);
+      const res = await gcalApiRequest("POST", `/calendars/${encodeURIComponent(targetCal)}/events`, payload);
+      if (res.ok && res.data && res.data.id) {
+        ev.gcalId = res.data.id;
+        ev.calendarId = targetCal;
         saveState();
+        return true;
       }
+      return false;
     } else if (ev.gcalId) {
       const targetCal = ev.calendarId || "primary";
-      await gcalApiRequest("PATCH", `/calendars/${encodeURIComponent(targetCal)}/events/${encodeURIComponent(ev.gcalId)}`, payload);
+      const res = await gcalApiRequest("PATCH", `/calendars/${encodeURIComponent(targetCal)}/events/${encodeURIComponent(ev.gcalId)}`, payload);
+      return res.ok;
     }
+    return false;
+  }
+
+  async function syncGoogleTaskCompletion(t) {
+    if (!gcalAccessToken || !t.gtaskId) return;
+    const listId = t.gtaskListId || state.defaultTaskListId || "@default";
+    await gtasksApiRequest(
+      "PATCH",
+      `/lists/${encodeURIComponent(listId)}/tasks/${encodeURIComponent(t.gtaskId)}`,
+      { id: t.gtaskId, status: t.done ? "completed" : "needsAction" }
+    );
   }
 
   function dueDateObj(t) {
@@ -1466,10 +1627,11 @@
     if (!dd) return null;
     const hrsLeft = (dd - new Date()) / 3600000;
     const workHrs = Math.max(0, (SIZE_HRS[t.size] || 1.5) - (t.totalMs || 0) / 3600000);
-    return (hrsLeft / 24) - (workHrs / 3) + (t.doneToday ? 3 : 0);
+    return (hrsLeft / 24) - (workHrs / 3);
   }
   function bucket(t) {
     if (t.done) return "done";
+    if (t.doneToday) return "donetoday";
     const s = slack(t);
     if (s === null) return "nodate";
     const d = daysUntil(t);
@@ -1499,15 +1661,37 @@
     return (t.totalMs || 0) + (t.timerStart ? Date.now() - Date.parse(t.timerStart) : 0);
   }
 
-  function findNextOpenSlotMins(targetDate, durationMins = 60) {
-    const dayAll = state.events.filter(e => e.date === targetDate && !e.allDay);
-    const blocked = dayAll.map(e => {
-      const cMins = e.commuteMins ?? inferCommuteMins(e.title, e.location || "", "auto");
-      return {
-        s: Math.max(START_HOUR * 60, toMins(e.start) - cMins),
-        e: Math.min(END_HOUR * 60, toMins(e.end) + cMins)
-      };
+  // Computes effective pre/post commute buffers, suppressing duplicate drives between back-to-back away events
+  function computeEffectiveBuffers(timedEvents) {
+    const sorted = [...timedEvents].sort((a, b) => a.sMin - b.sMin);
+    sorted.forEach((ev, idx) => {
+      const base = ev.commuteMins || 0;
+      ev._preBuf = base;
+      ev._postBuf = base;
+      if (idx > 0) {
+        const prev = sorted[idx - 1];
+        if ((prev.commuteMins || 0) > 0 && base > 0 && (ev.sMin - prev.eMin) < 45) {
+          prev._postBuf = 0;
+          ev._preBuf = 0;
+        }
+      }
     });
+    return sorted;
+  }
+
+  function findNextOpenSlotMins(targetDate, durationMins = 60) {
+    const dayAll = state.events
+      .filter(e => e.date === targetDate && !e.allDay)
+      .map(e => ({
+        sMin: toMins(e.start),
+        eMin: toEndMins(e.end),
+        commuteMins: e.commuteMins ?? inferCommuteMins(e.title, e.location || "", "auto")
+      }));
+    const buffered = computeEffectiveBuffers(dayAll);
+    const blocked = buffered.map(e => ({
+      s: Math.max(START_HOUR * 60, e.sMin - e._preBuf),
+      e: Math.min(END_HOUR * 60, e.eMin + e._postBuf)
+    }));
     if (state.syncSeqToGcal && targetDate === todayStr) {
       const p = currentPreset();
       const sMin = toMins(p.launchTime);
@@ -1518,13 +1702,11 @@
     const now = new Date();
     const nowMins = now.getHours() * 60 + now.getMinutes();
     let cur = Math.max(START_HOUR * 60, targetDate === todayStr ? nowMins + 15 : 8 * 60);
-    const limit = 21 * 60 + 30;
+    const limit = 22 * 60;
 
     for (const b of blocked) {
       if (b.e <= cur) continue;
-      if (b.s - cur >= durationMins) {
-        return cur;
-      }
+      if (b.s - cur >= durationMins) return cur;
       cur = Math.max(cur, b.e);
     }
     if (limit - cur >= durationMins) return cur;
@@ -1626,29 +1808,31 @@
       const drawer = containerEl.querySelector("#seqDrawer");
       if (seqDrawerOpen) drawer.classList.add("open");
 
-      const pRow = containerEl.querySelector("#seqPresetRow");
       const qRow = containerEl.querySelector("#seqQuickPresetRow");
       Object.entries(state.presets).forEach(([key, pObj]) => {
-        [pRow, qRow].forEach(targetRow => {
-          if (!targetRow) return;
-          const b = document.createElement("button");
-          b.type = "button";
-          b.className = "preset-chip" + (key === state.activePreset ? " on" : "");
-          b.textContent = pObj.name;
-          b.onclick = () => {
-            state.activePreset = key;
-            saveState();
-            renderAll();
-          };
-          targetRow.appendChild(b);
-        });
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "preset-chip" + (key === state.activePreset ? " on" : "");
+        b.textContent = pObj.name;
+        b.onclick = () => {
+          state.activePreset = key;
+          inlineRampMode = null;
+          editingStepId = null;
+          saveState();
+          renderAll();
+        };
+        qRow.appendChild(b);
       });
 
       const quickNewBtn = document.createElement("button");
       quickNewBtn.type = "button";
       quickNewBtn.className = "preset-chip new-ramp";
       quickNewBtn.textContent = "+ Custom";
-      quickNewBtn.onclick = () => createCustomRamp();
+      quickNewBtn.onclick = () => {
+        seqDrawerOpen = true;
+        inlineRampMode = "create";
+        renderAll();
+      };
       qRow.appendChild(quickNewBtn);
 
       const list = containerEl.querySelector("#seqFullList");
@@ -1663,85 +1847,124 @@
         chk.className = "mini-chk";
         chk.onclick = () => { step.done = !step.done; saveState(); renderAll(); };
 
-        const lbl = document.createElement("span");
-        lbl.className = "step-txt";
-        lbl.textContent = `${idx + 1}. ${step.text}${isGymMuted ? " (skipped today)" : ""}`;
-        lbl.onclick = () => {
-          const updated = prompt("Rename step:", step.text);
-          if (updated && updated.trim()) {
-            step.text = updated.trim();
+        if (editingStepId === step.id) {
+          const inp = document.createElement("input");
+          inp.type = "text";
+          inp.className = "step-inline-edit";
+          inp.value = step.text;
+          const saveBtn = document.createElement("button");
+          saveBtn.type = "button";
+          saveBtn.className = "step-act";
+          saveBtn.textContent = "Save";
+          saveBtn.onclick = () => {
+            if (inp.value.trim()) step.text = inp.value.trim();
+            editingStepId = null;
             saveState();
             renderAll();
-          }
-        };
-
-        const up = document.createElement("button");
-        up.type = "button";
-        up.className = "step-act";
-        up.textContent = "Up";
-        up.onclick = () => {
-          if (idx > 0) {
-            const tmp = preset.steps[idx - 1];
-            preset.steps[idx - 1] = step;
-            preset.steps[idx] = tmp;
-            saveState();
+          };
+          row.append(chk, inp, saveBtn);
+        } else {
+          const lbl = document.createElement("span");
+          lbl.className = "step-txt";
+          lbl.textContent = `${idx + 1}. ${step.text}${isGymMuted ? " (skipped)" : ""}`;
+          lbl.onclick = () => {
+            editingStepId = step.id;
             renderAll();
-          }
-        };
+          };
 
-        const del = document.createElement("button");
-        del.type = "button";
-        del.className = "step-act";
-        del.textContent = "Del";
-        del.onclick = () => {
-          if (preset.steps.length > 1) {
-            preset.steps.splice(idx, 1);
-            saveState();
-            renderAll();
-          }
-        };
+          const up = document.createElement("button");
+          up.type = "button";
+          up.className = "step-act";
+          up.textContent = "Up";
+          up.onclick = () => {
+            if (idx > 0) {
+              const tmp = preset.steps[idx - 1];
+              preset.steps[idx - 1] = step;
+              preset.steps[idx] = tmp;
+              saveState();
+              renderAll();
+            }
+          };
 
-        row.append(chk, lbl, up, del);
+          const del = document.createElement("button");
+          del.type = "button";
+          del.className = "step-act";
+          del.textContent = "Del";
+          del.onclick = () => {
+            if (preset.steps.length > 1) {
+              preset.steps.splice(idx, 1);
+              saveState();
+              renderAll();
+            }
+          };
+          row.append(chk, lbl, up, del);
+        }
         list.appendChild(row);
       });
 
-      function createCustomRamp() {
-        const name = prompt("Name for your new custom ramp (e.g., Weekend or Exam Day):");
-        if (!name || !name.trim()) return;
-        const launch = prompt("Default launch time (24h format HH:MM, e.g., 08:30):", "08:30") || "08:30";
-        const newKey = "custom_" + Date.now();
-        state.presets[newKey] = {
-          name: name.trim(),
-          launchTime: /^\d{2}:\d{2}$/.test(launch.trim()) ? launch.trim() : "08:30",
-          steps: [
-            { id: "cs_" + Date.now() + "_1", text: "Walk Lucy", done: false },
-            { id: "cs_" + Date.now() + "_2", text: "Phone on bunk - Bible + iPad reflection", done: false }
-          ]
+      // Inline Custom Ramp Create / Rename form (avoids broken iOS PWA window.prompt)
+      const inlineMount = containerEl.querySelector("#inlineRampFormMount");
+      if (inlineRampMode === "create" || inlineRampMode === "rename") {
+        const formBox = document.createElement("div");
+        formBox.className = "inline-ramp-form";
+        const nameInp = document.createElement("input");
+        nameInp.type = "text";
+        nameInp.placeholder = inlineRampMode === "create" ? "New ramp name (e.g., Exam Day)" : "Ramp name";
+        nameInp.value = inlineRampMode === "rename" ? preset.name : "";
+        const okBtn = document.createElement("button");
+        okBtn.type = "button";
+        okBtn.textContent = inlineRampMode === "create" ? "Create" : "Save";
+        okBtn.onclick = () => {
+          const val = nameInp.value.trim();
+          if (!val) return;
+          if (inlineRampMode === "create") {
+            const newKey = "custom_" + Date.now();
+            state.presets[newKey] = {
+              name: val,
+              launchTime: "08:30",
+              steps: [
+                { id: "cs_" + Date.now() + "_1", text: "Walk Lucy", done: false },
+                { id: "cs_" + Date.now() + "_2", text: "Phone on bunk - Bible + iPad reflection", done: false }
+              ]
+            };
+            state.activePreset = newKey;
+            toast(`Created "${val}" ramp`);
+          } else {
+            preset.name = val;
+            toast("Ramp renamed");
+          }
+          inlineRampMode = null;
+          saveState();
+          renderAll();
         };
-        state.activePreset = newKey;
-        seqDrawerOpen = true;
-        saveState(`Created "${name.trim()}" ramp`);
-        renderAll();
+        const cancelBtn = document.createElement("button");
+        cancelBtn.type = "button";
+        cancelBtn.style.cssText = "background:var(--chip); color:var(--muted);";
+        cancelBtn.textContent = "Cancel";
+        cancelBtn.onclick = () => { inlineRampMode = null; renderAll(); };
+        formBox.append(nameInp, okBtn, cancelBtn);
+        inlineMount.appendChild(formBox);
       }
 
-      containerEl.querySelector("#newRampPresetBtn").onclick = createCustomRamp;
+      containerEl.querySelector("#newRampPresetBtn").onclick = () => {
+        inlineRampMode = "create";
+        renderAll();
+      };
       containerEl.querySelector("#renameRampPresetBtn").onclick = () => {
-        const updated = prompt("Rename current ramp:", preset.name);
-        if (updated && updated.trim()) {
-          preset.name = updated.trim();
-          saveState("Ramp renamed");
-          renderAll();
-        }
+        inlineRampMode = "rename";
+        renderAll();
       };
 
       const delRampBtn = containerEl.querySelector("#deleteRampPresetBtn");
       if (state.activePreset.startsWith("custom_") && Object.keys(state.presets).length > 1) {
         delRampBtn.style.display = "inline-block";
         delRampBtn.onclick = () => {
+          captureUndoSnapshot("Deleted custom ramp");
           delete state.presets[state.activePreset];
           state.activePreset = Object.keys(state.presets)[0];
-          saveState("Custom ramp deleted");
+          saveState();
           renderAll();
+          toast("Custom ramp deleted", true);
         };
       }
 
@@ -1755,6 +1978,8 @@
       };
       containerEl.querySelector("#toggleSeqDrawer").onclick = () => {
         seqDrawerOpen = !seqDrawerOpen;
+        inlineRampMode = null;
+        editingStepId = null;
         drawer.classList.toggle("open", seqDrawerOpen);
       };
       containerEl.querySelector("#resetSeqBtn").onclick = () => {
@@ -1764,7 +1989,7 @@
       };
       containerEl.querySelector("#seqLaunchTime").onchange = (e) => {
         preset.launchTime = e.target.value || "08:30";
-        saveState(state.syncSeqToGcal ? "Updated Launch Block" : null);
+        saveState("Updated launch time");
         renderAll();
       };
       containerEl.querySelector("#addSeqStepBtn").onclick = () => {
@@ -1777,7 +2002,7 @@
       };
       containerEl.querySelector("#syncSeqGcal").onchange = (e) => {
         state.syncSeqToGcal = e.target.checked;
-        saveState(state.syncSeqToGcal ? "Sequence synced to GCal" : "Removed from GCal");
+        saveState();
         renderAll();
       };
     }
@@ -1838,18 +2063,18 @@
       canvas.appendChild(row);
     }
 
-    const timedEvents = dayAllEvents
+    const rawTimed = dayAllEvents
       .filter(e => !e.allDay)
       .map(e => {
         const cMins = e.commuteMins ?? inferCommuteMins(e.title, e.location || "", "auto");
-        return { ...e, sMin: toMins(e.start), eMin: toMins(e.end), commuteMins: cMins, isSeq: false };
+        return { ...e, sMin: toMins(e.start), eMin: toEndMins(e.end), commuteMins: cMins, isSeq: false };
       });
 
     if (state.syncSeqToGcal && targetDate === todayStr) {
       const p = currentPreset();
       const activeSteps = effectiveStepsForPreset(p);
       const sMin = toMins(p.launchTime);
-      timedEvents.push({
+      rawTimed.push({
         id: "seq_anchor",
         title: "Sequence: " + (activeSteps.length ? activeSteps.map(s => s.text.split(" ")[0]).join(" -> ") : p.name),
         start: p.launchTime,
@@ -1862,24 +2087,28 @@
       });
     }
 
+    const timedEvents = computeEffectiveBuffers(rawTimed);
+
     timedEvents.forEach(ev => {
-      if (ev.commuteMins > 0) {
-        const preStart = Math.max(START_HOUR * 60, ev.sMin - ev.commuteMins);
+      if (ev._preBuf > 0) {
+        const preStart = Math.max(START_HOUR * 60, ev.sMin - ev._preBuf);
         if (ev.sMin > preStart) {
           const preEl = document.createElement("div");
           preEl.className = "commute-strip";
           preEl.style.top = (((preStart - START_HOUR * 60) / 60) * PX_PER_HOUR + 1) + "px";
           preEl.style.height = Math.max(14, ((ev.sMin - preStart) / 60) * PX_PER_HOUR - 2) + "px";
-          preEl.textContent = `Drive ${ev.commuteMins}m`;
+          preEl.textContent = `Drive ${ev._preBuf}m`;
           canvas.appendChild(preEl);
         }
-        const postEnd = Math.min(END_HOUR * 60, ev.eMin + ev.commuteMins);
+      }
+      if (ev._postBuf > 0) {
+        const postEnd = Math.min(END_HOUR * 60, ev.eMin + ev._postBuf);
         if (postEnd > ev.eMin) {
           const postEl = document.createElement("div");
           postEl.className = "commute-strip";
           postEl.style.top = (((ev.eMin - START_HOUR * 60) / 60) * PX_PER_HOUR + 1) + "px";
           postEl.style.height = Math.max(14, ((postEnd - ev.eMin) / 60) * PX_PER_HOUR - 2) + "px";
-          postEl.textContent = `Drive ${ev.commuteMins}m`;
+          postEl.textContent = `Drive ${ev._postBuf}m`;
           canvas.appendChild(postEl);
         }
       }
@@ -1888,8 +2117,8 @@
     const laidOut = layoutTimedEvents(timedEvents);
 
     const bufferedIntervals = timedEvents.map(ev => ({
-      sMin: Math.max(START_HOUR * 60, ev.sMin - ev.commuteMins),
-      eMin: Math.min(END_HOUR * 60, ev.eMin + ev.commuteMins)
+      sMin: Math.max(START_HOUR * 60, ev.sMin - (ev._preBuf || 0)),
+      eMin: Math.min(END_HOUR * 60, ev.eMin + (ev._postBuf || 0))
     })).sort((a, b) => a.sMin - b.sMin);
 
     let cursor = 7 * 60;
@@ -1932,7 +2161,7 @@
       blk.style.height = heightPx + "px";
       blk.style.left = `calc(${leftPct}% + 4px)`;
       blk.style.width = `calc(${widthPct}% - 8px)`;
-      blk.innerHTML = `<div class="b-title">${ev.title}</div><div class="b-time">${fmt12(ev.start)}${isCompact ? "" : " - " + fmt12(ev.end)}</div>`;
+      blk.innerHTML = `<div class="b-title">${escHtml(ev.title)}</div><div class="b-time">${fmt12(ev.start)}${isCompact ? "" : " - " + fmt12(ev.end)}</div>`;
       blk.onclick = () => {
         if (ev.isSeq) {
           seqDrawerOpen = true;
@@ -1950,6 +2179,7 @@
       if (nowMins >= START_HOUR * 60 && nowMins <= END_HOUR * 60) {
         const line = document.createElement("div");
         line.className = "now-line";
+        line.id = "liveNowLine";
         line.style.top = ((nowMins - START_HOUR * 60) / 60) * PX_PER_HOUR + "px";
         canvas.appendChild(line);
       }
@@ -2064,7 +2294,7 @@
 
       const timed = dayEvs
         .filter(e => !e.allDay)
-        .map(e => ({ ...e, sMin: toMins(e.start), eMin: toMins(e.end) }));
+        .map(e => ({ ...e, sMin: toMins(e.start), eMin: toEndMins(e.end) }));
       const laidOut = layoutTimedEvents(timed);
 
       laidOut.forEach(ev => {
@@ -2080,6 +2310,11 @@
         blk.style.left = `calc(${lPct}% + 1px)`;
         blk.style.width = `calc(${wPct}% - 2px)`;
         blk.textContent = ev.title;
+        blk.onclick = (e) => {
+          e.stopPropagation();
+          state.selectedDate = ds;
+          openEventSheet(ev);
+        };
         col.appendChild(blk);
       });
 
@@ -2093,14 +2328,16 @@
   function renderMonthView() {
     const [yr, mo] = state.monthCursor.split("-").map(Number);
     const firstOfMonth = new Date(yr, mo - 1, 1);
+    const lastOfMonth = new Date(yr, mo, 0);
     $("monthTitleLabel").textContent = firstOfMonth.toLocaleDateString(undefined, { month: "long", year: "numeric" });
 
     const startDow = firstOfMonth.getDay();
+    const totalCells = (startDow + lastOfMonth.getDate() > 35) ? 42 : 35;
     const gridStart = new Date(yr, mo - 1, 1 - startDow);
     const grid = $("monthGrid");
     grid.replaceChildren();
 
-    for (let i = 0; i < 35; i++) {
+    for (let i = 0; i < totalCells; i++) {
       const cellDt = new Date(gridStart.getFullYear(), gridStart.getMonth(), gridStart.getDate() + i);
       const ds = localDateStr(cellDt);
       const isCurrentMonth = cellDt.getMonth() === (mo - 1);
@@ -2153,7 +2390,7 @@
     mountDaySchedule($("monthInlineDayMount"), state.selectedDate, state.selectedDate === todayStr, true);
   }
 
-  function toggleTaskDone(t) {
+  async function toggleTaskDone(t) {
     t.done = !t.done;
     if (t.done) t.doneToday = false;
     t.doneAt = t.done ? new Date().toISOString() : "";
@@ -2167,12 +2404,13 @@
     if (t.done && t.timerStart) stopTimer(t);
     saveState();
     renderAll();
+    if (t.gtaskId) await syncGoogleTaskCompletion(t);
   }
 
   function toggleTaskDoneToday(t) {
     t.doneToday = !t.doneToday;
     if (t.doneToday && t.timerStart) stopTimer(t);
-    saveState(t.doneToday ? "Marked done for today (resets at midnight)" : "Returned to active queue");
+    saveState(t.doneToday ? "Done for today (returns at midnight)" : "Returned to active queue");
     renderAll();
   }
 
@@ -2220,8 +2458,7 @@
     }
     const szSpan = document.createElement("span");
     const repTag = (t.repeat && t.repeat !== "none") ? ` - ${t.repeat === "DAILY" ? "Daily" : "Weekly"}` : "";
-    const todayTag = t.doneToday ? " - Done for today" : "";
-    szSpan.textContent = `${SIZE_LABEL[t.size]} - ${CAT_LABEL[t.category]}${repTag}${todayTag}`;
+    szSpan.textContent = `${SIZE_LABEL[t.size]} - ${CAT_LABEL[t.category]}${repTag}`;
     meta.appendChild(szSpan);
     if (t.done && t.totalMs) {
       const tkSpan = document.createElement("span");
@@ -2252,6 +2489,18 @@
 
     const drawer = document.createElement("div");
     drawer.className = "task-drawer";
+
+    const titleInp = document.createElement("input");
+    titleInp.type = "text";
+    titleInp.value = t.title;
+    titleInp.onchange = () => {
+      if (titleInp.value.trim()) {
+        t.title = titleInp.value.trim();
+        saveState();
+        renderAll();
+      }
+    };
+
     const notes = document.createElement("textarea");
     notes.placeholder = "Notes or next step...";
     notes.value = t.notes || "";
@@ -2263,6 +2512,16 @@
     dueInp.type = "date";
     dueInp.value = t.due || "";
     dueInp.onchange = () => { t.due = dueInp.value; saveState(); renderAll(); };
+
+    const catSel = document.createElement("select");
+    Object.entries(CAT_LABEL).forEach(([k, v]) => {
+      const opt = document.createElement("option");
+      opt.value = k;
+      opt.textContent = v;
+      if (k === t.category) opt.selected = true;
+      catSel.appendChild(opt);
+    });
+    catSel.onchange = () => { t.category = catSel.value; saveState(); renderAll(); };
 
     const seg = document.createElement("div");
     seg.className = "seg";
@@ -2285,24 +2544,57 @@
       openEventSheet(null, fromMins(slotMins), fromMins(slotMins + dur), t.title);
     };
 
+    const ctrlsRow2 = document.createElement("div");
+    ctrlsRow2.className = "drawer-controls";
+
+    const repSel = document.createElement("select");
+    [["none", "One-time"], ["WEEKLY", "Weekly"], ["DAILY", "Daily"]].forEach(([k, v]) => {
+      const opt = document.createElement("option");
+      opt.value = k;
+      opt.textContent = v;
+      if ((t.repeat || "none") === k) opt.selected = true;
+      repSel.appendChild(opt);
+    });
+    repSel.onchange = () => { t.repeat = repSel.value; saveState(); renderAll(); };
+
+    if (t.totalMs > 0 || t.timerStart) {
+      const resetTmBtn = document.createElement("button");
+      resetTmBtn.type = "button";
+      resetTmBtn.className = "reset-tm-btn";
+      resetTmBtn.textContent = "Reset Timer";
+      resetTmBtn.onclick = () => {
+        t.timerStart = null;
+        t.totalMs = 0;
+        saveState("Timer cleared");
+        renderAll();
+      };
+      ctrlsRow2.appendChild(resetTmBtn);
+    }
+
     const delBtn = document.createElement("button");
     delBtn.type = "button";
     delBtn.className = "del-btn";
     delBtn.textContent = "Delete";
     delBtn.onclick = () => {
+      captureUndoSnapshot("Deleted task");
+      if (t.isAuto && !state.dismissedAutoIds.includes(t.id)) {
+        state.dismissedAutoIds.push(t.id);
+      }
       state.tasks = state.tasks.filter(x => x.id !== t.id);
       saveState();
       renderAll();
+      toast("Task deleted", true);
     };
 
-    ctrls.append(dueInp, seg, pinBtn, delBtn);
-    drawer.append(notes, ctrls);
+    ctrls.append(dueInp, catSel, seg, pinBtn);
+    ctrlsRow2.append(repSel, delBtn);
+    drawer.append(titleInp, notes, ctrls, ctrlsRow2);
     row.appendChild(drawer);
     return row;
   }
 
   function renderTasksView() {
-    const groups = { urgent: [], soon: [], later: [], nodate: [], done: [] };
+    const groups = { urgent: [], soon: [], later: [], nodate: [], donetoday: [], done: [] };
     state.tasks.forEach(t => groups[bucket(t)].push(t));
     const bySlack = (a, b) => slack(a) - slack(b);
     groups.urgent.sort(bySlack);
@@ -2310,11 +2602,10 @@
     groups.later.sort(bySlack);
     groups.done.sort((a, b) => (b.doneAt || "").localeCompare(a.doneAt || ""));
 
-    const activeUrgent = groups.urgent.filter(t => !t.doneToday);
     const badge = $("urgentBadge");
-    if (activeUrgent.length) {
+    if (groups.urgent.length) {
       badge.style.display = "inline-block";
-      badge.textContent = activeUrgent.length;
+      badge.textContent = groups.urgent.length;
     } else {
       badge.style.display = "none";
     }
@@ -2337,6 +2628,18 @@
         arr.forEach(t => box.appendChild(buildTaskRow(t, bkt)));
       }
     });
+
+    const dtHead = $("doneTodayHead");
+    const dtBox = $("listDoneToday");
+    dtBox.replaceChildren();
+    if (groups.donetoday.length) {
+      dtHead.style.display = "flex";
+      dtBox.style.display = "block";
+      groups.donetoday.forEach(t => dtBox.appendChild(buildTaskRow(t, "donetoday")));
+    } else {
+      dtHead.style.display = "none";
+      dtBox.style.display = "none";
+    }
 
     const sBox = $("statsBox");
     sBox.replaceChildren();
@@ -2371,123 +2674,41 @@
     }
   }
 
-  function buildMiniCalendarHtml(compact) {
-    const dt = parseDateStr(todayStr);
-    const yr = dt.getFullYear(), mo = dt.getMonth();
-    const first = new Date(yr, mo, 1);
-    const startGrid = new Date(yr, mo, 1 - first.getDay());
-    const rows = compact ? 14 : 28;
-    const monthName = first.toLocaleDateString(undefined, { month: "short" });
+  function renderSettingsView() {
+    $("gcalClientIdInput").value = state.gcalClientId || "";
+    const statusPill = $("settingsAuthStatus");
+    const isLive = Boolean(gcalAccessToken && Date.now() < gcalTokenExpiry && gcalScopeVer === SCOPE_VER);
+    statusPill.textContent = isLive ? "Connected (2-Way)" : "Needs Authorization";
+    statusPill.classList.toggle("warn", !isLive);
+    $("settingsLastSync").textContent = state.lastSyncAt || "Not yet synced";
+    $("settingsCalCount").textContent = `${(state.calendarsMeta || []).length} calendars`;
 
-    let cellsHtml = ["S","M","T","W","T","F","S"].map(d => `<div class="w-mm-dow">${d}</div>`).join("");
-    for (let i = 0; i < rows; i++) {
-      const c = new Date(startGrid.getFullYear(), startGrid.getMonth(), startGrid.getDate() + i);
-      const ds = localDateStr(c);
-      const hasDot = state.events.some(e => e.date === ds) || state.tasks.some(t => !t.done && t.due === ds);
-      cellsHtml += `<div class="w-mm-d${ds === todayStr ? " today" : ""}${hasDot ? " has-dot" : ""}">${c.getDate()}</div>`;
-    }
+    const sel = $("schoolCalSelect");
+    sel.replaceChildren();
+    const cals = (state.calendarsMeta && state.calendarsMeta.length)
+      ? state.calendarsMeta
+      : [{ id: "primary", summary: "Primary" }];
+    cals.forEach(c => {
+      const opt = document.createElement("option");
+      opt.value = c.id;
+      opt.textContent = c.summary;
+      if (c.id === state.schoolCalendarId) opt.selected = true;
+      sel.appendChild(opt);
+    });
 
-    const upcoming = state.events
-      .filter(e => e.date === todayStr && !e.allDay)
-      .sort((a, b) => toMins(a.start) - toMins(b.start))[0];
-
-    return `
-      <div class="w-mini-month">
-        <div class="w-mm-head"><span>${monthName} ${yr}</span><span style="color:var(--sage);">Today</span></div>
-        <div class="w-mm-grid">${cellsHtml}</div>
-      </div>
-      <div class="w-next-ev">
-        <strong>${upcoming ? upcoming.title : "Open Runway"}</strong>
-        <span>${upcoming ? `${fmt12(upcoming.start)} - ${fmt12(upcoming.end)}` : "No fixed block next"}</span>
-      </div>
-    `;
+    $("autoRampToggle").checked = Boolean(state.autoRampSwitch);
+    $("syncSeqGcalSettings").checked = Boolean(state.syncSeqToGcal);
   }
 
-  function renderWidgetsView() {
-    const mount = $("widgetPreviewMount");
-    mount.replaceChildren();
-
-    const preset = currentPreset();
-    const activeSteps = effectiveStepsForPreset(preset);
-    const nextStep = activeSteps.find(s => !s.done);
-    const openTasks = state.tasks
-      .filter(t => !t.done && !t.doneToday)
-      .sort((a, b) => (slack(a) ?? 999) - (slack(b) ?? 999));
-
-    function buildChecklistEl(maxItems) {
-      const list = document.createElement("div");
-      list.className = "w-chk-list";
-
-      if (nextStep) {
-        const item = document.createElement("button");
-        item.type = "button";
-        item.className = "w-chk-item";
-        item.innerHTML = `<span class="w-circle"></span><span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${nextStep.text}</span><span class="w-tag">SEQ</span>`;
-        item.onclick = () => {
-          nextStep.done = true;
-          saveState();
-          renderAll();
-        };
-        list.appendChild(item);
-      }
-
-      openTasks.slice(0, maxItems - (nextStep ? 1 : 0)).forEach(t => {
-        const b = bucket(t);
-        const item = document.createElement("button");
-        item.type = "button";
-        item.className = "w-chk-item";
-        item.innerHTML = `<span class="w-circle"></span><span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${t.title}</span><span class="w-tag${b === "urgent" ? " urg" : ""}">${b === "urgent" ? "URG" : "TASK"}</span>`;
-        item.onclick = () => {
-          toggleTaskDone(t);
-        };
-        list.appendChild(item);
-      });
-
-      if (!list.children.length) {
-        const empty = document.createElement("div");
-        empty.style.cssText = "font-size:12px;color:var(--muted);padding:8px 0;";
-        empty.textContent = "All sequence steps and tasks cleared.";
-        list.appendChild(empty);
-      }
-      return list;
-    }
-
-    if (state.widgetMode === "split") {
-      const lbl1 = document.createElement("div");
-      lbl1.className = "widget-label";
-      lbl1.textContent = "Split Medium (4x2) - Calendar Left + Interactive List Right";
-      const med = document.createElement("div");
-      med.className = "ios-widget ios-med";
-      med.innerHTML = `<div class="w-split"><div class="w-left">${buildMiniCalendarHtml(true)}</div><div class="w-right"><div class="w-kicker">Interactive Queue</div></div></div>`;
-      med.querySelector(".w-right").appendChild(buildChecklistEl(3));
-
-      const lbl2 = document.createElement("div");
-      lbl2.className = "widget-label";
-      lbl2.textContent = "Split Large (4x4) - Full Mini-Month + 6 Interactive Items";
-      const lg = document.createElement("div");
-      lg.className = "ios-widget ios-lg";
-      lg.innerHTML = `<div class="w-split"><div class="w-left">${buildMiniCalendarHtml(false)}</div><div class="w-right"><div class="w-kicker">Sequence & Slack Tasks</div></div></div>`;
-      lg.querySelector(".w-right").appendChild(buildChecklistEl(6));
-
-      mount.append(lbl1, med, lbl2, lg);
-    } else {
-      const lbl1 = document.createElement("div");
-      lbl1.className = "widget-label";
-      lbl1.textContent = "Widget 1: Calendar & Next Block (4x2)";
-      const w1 = document.createElement("div");
-      w1.className = "ios-widget ios-med";
-      w1.innerHTML = buildMiniCalendarHtml(true);
-
-      const lbl2 = document.createElement("div");
-      lbl2.className = "widget-label";
-      lbl2.textContent = "Widget 2: Interactive Sequence & Urgent Checklist (4x2)";
-      const w2 = document.createElement("div");
-      w2.className = "ios-widget ios-med";
-      w2.innerHTML = `<div class="w-kicker">Tap to Complete</div>`;
-      w2.appendChild(buildChecklistEl(4));
-
-      mount.append(lbl1, w1, lbl2, w2);
-    }
+  function switchTab(tabName) {
+    activeTab = tabName;
+    document.querySelectorAll(".nav-btn[data-tab]").forEach(b => b.classList.toggle("active", b.dataset.tab === tabName));
+    $("viewCalendar").classList.toggle("active", activeTab === "Calendar");
+    $("viewTasks").classList.toggle("active", activeTab === "Tasks");
+    $("viewSettings").classList.toggle("active", activeTab === "Settings");
+    $("calControlsRow").style.display = activeTab === "Calendar" ? "flex" : "none";
+    renderHeader();
+    if (activeTab === "Settings") renderSettingsView();
   }
 
   document.querySelectorAll("#calViewSeg button").forEach(btn => {
@@ -2537,24 +2758,8 @@
     $("doneToggleHead").textContent = doneOpen ? "Done (collapse)" : "Done (expand)";
   };
 
-  document.querySelectorAll("#widgetLayoutMode button").forEach(btn => {
-    btn.onclick = () => {
-      state.widgetMode = btn.dataset.wmode;
-      saveState();
-      renderAll();
-    };
-  });
-
   document.querySelectorAll(".nav-btn[data-tab]").forEach(btn => {
-    btn.onclick = () => {
-      activeTab = btn.dataset.tab;
-      document.querySelectorAll(".nav-btn[data-tab]").forEach(b => b.classList.toggle("active", b === btn));
-      $("viewCalendar").classList.toggle("active", activeTab === "Calendar");
-      $("viewTasks").classList.toggle("active", activeTab === "Tasks");
-      $("viewWidgets").classList.toggle("active", activeTab === "Widgets");
-      $("calControlsRow").style.display = activeTab === "Calendar" ? "flex" : "none";
-      renderHeader();
-    };
+    btn.onclick = () => switchTab(btn.dataset.tab);
   });
 
   function switchSheetMode(mode) {
@@ -2570,7 +2775,7 @@
     const s = $("evStart").value;
     const e = $("evEnd").value;
     if (!s || !e) return;
-    const diff = toMins(e) - toMins(s);
+    const diff = toEndMins(e) - toMins(s);
     selectedEvDur = diff > 0 ? diff : 60;
     document.querySelectorAll("#evDurChips .qchip").forEach(c => {
       c.classList.toggle("on", Number(c.dataset.mins) === selectedEvDur);
@@ -2605,6 +2810,7 @@
     switchSheetMode("event");
     updateAllDayFormUi();
     $("evTitle").value = ev ? ev.title : prefillTitle;
+    $("evDate").value = ev ? ev.date : state.selectedDate;
     $("evLocation").value = ev ? (ev.location || "") : "";
     const startVal = ev && !ev.allDay ? ev.start : defaultStart;
     const endVal = ev && !ev.allDay ? ev.end : defaultEnd;
@@ -2661,11 +2867,12 @@
     e.preventDefault();
     const title = $("evTitle").value.trim();
     if (!title) return;
+    const targetDate = $("evDate").value || state.selectedDate;
     const location = $("evLocation").value.trim();
     const commuteMins = editingAllDay ? 0 : inferCommuteMins(title, location, selectedEvCommute);
     const start = editingAllDay ? "00:00" : ($("evStart").value || "15:00");
     let end = editingAllDay ? "23:59" : ($("evEnd").value || fromMins(toMins(start) + 60));
-    if (!editingAllDay && toMins(end) <= toMins(start)) {
+    if (!editingAllDay && toEndMins(end) <= toMins(start)) {
       end = fromMins(toMins(start) + 60);
     }
     const cal = $("evCal").value;
@@ -2673,19 +2880,21 @@
     if (editingEventId) {
       const target = state.events.find(x => x.id === editingEventId);
       if (target) {
-        Object.assign(target, { title, location, commuteMins, commuteMode: selectedEvCommute, allDay: editingAllDay, start, end, cal });
-        await pushEventToGoogle(target, false);
+        if (target.gcalId) state.eventCommuteOverrides[target.gcalId] = selectedEvCommute;
+        Object.assign(target, { date: targetDate, title, location, commuteMins, commuteMode: selectedEvCommute, allDay: editingAllDay, start, end, cal });
+        const ok = await pushEventToGoogle(target, false);
+        saveState(ok || !gcalAccessToken ? "Updated event" : "Saved locally (GCal read-only or offline)");
       }
-      saveState("Updated event in GCal");
     } else {
-      const newEv = { id: "e_" + Date.now(), date: state.selectedDate, title, location, commuteMins, commuteMode: selectedEvCommute, allDay: editingAllDay, start, end, cal, repeat: selectedEvRepeat };
+      const newEv = { id: "e_" + Date.now(), date: targetDate, title, location, commuteMins, commuteMode: selectedEvCommute, allDay: editingAllDay, start, end, cal, repeat: selectedEvRepeat };
       state.events.push(newEv);
-      await pushEventToGoogle(newEv, true);
-      if (gcalAccessToken && selectedEvRepeat !== "none") {
-        await pullLiveGoogleEvents();
+      const ok = await pushEventToGoogle(newEv, true);
+      if (newEv.gcalId) state.eventCommuteOverrides[newEv.gcalId] = selectedEvCommute;
+      if (ok && selectedEvRepeat !== "none") {
+        await pullLiveGoogleEvents(true);
       } else if (selectedEvRepeat !== "none") {
         for (let d = 1; d <= 28; d++) {
-          const ds = addDaysStr(state.selectedDate, d);
+          const ds = addDaysStr(targetDate, d);
           const dow = parseDateStr(ds).getDay();
           const match = (selectedEvRepeat === "DAILY")
             || (selectedEvRepeat === "WEEKLY" && d % 7 === 0)
@@ -2696,8 +2905,9 @@
           }
         }
       }
-      saveState(selectedEvRepeat !== "none" ? "Added recurring event" : "Added event to GCal");
+      saveState(ok ? "Saved to Google Calendar" : (gcalAccessToken ? "Saved locally (sync failed)" : "Event added"));
     }
+    state.selectedDate = targetDate;
     $("addSheet").classList.remove("open");
     renderAll();
   };
@@ -2705,14 +2915,18 @@
   $("evDeleteBtn").onclick = async () => {
     if (!editingEventId) return;
     const target = state.events.find(x => x.id === editingEventId);
+    captureUndoSnapshot("Deleted event");
+    let ok = true;
     if (target && target.gcalId) {
       const targetCal = target.calendarId || "primary";
-      await gcalApiRequest("DELETE", `/calendars/${encodeURIComponent(targetCal)}/events/${encodeURIComponent(target.gcalId)}`);
+      const res = await gcalApiRequest("DELETE", `/calendars/${encodeURIComponent(targetCal)}/events/${encodeURIComponent(target.gcalId)}`);
+      ok = res.ok;
     }
     state.events = state.events.filter(x => x.id !== editingEventId);
-    saveState("Deleted event from GCal");
+    saveState();
     $("addSheet").classList.remove("open");
     renderAll();
+    toast(ok ? "Event deleted" : "Removed locally (calendar is read-only)", true);
   };
 
   document.querySelectorAll("#tkDateChips .qchip").forEach(c => {
@@ -2735,14 +2949,15 @@
     };
   });
 
-  $("formTask").onsubmit = (e) => {
+  $("formTask").onsubmit = async (e) => {
     e.preventDefault();
     const title = $("tkTitle").value.trim();
     if (!title) return;
-    state.tasks.push({
+    const dueVal = $("tkDue").value || "";
+    const newTask = {
       id: "t_" + Date.now(),
       title,
-      due: $("tkDue").value || "",
+      due: dueVal,
       size: selectedTkSize,
       category: $("tkCat").value,
       repeat: selectedTkRepeat,
@@ -2753,27 +2968,36 @@
       created: new Date().toISOString(),
       timerStart: null,
       totalMs: 0
-    });
+    };
+    state.tasks.push(newTask);
+    if (gcalAccessToken && selectedTkRepeat === "none") {
+      const listId = state.defaultTaskListId || "@default";
+      const gPayload = { title };
+      if (dueVal) gPayload.due = `${dueVal}T00:00:00.000Z`;
+      const res = await gtasksApiRequest("POST", `/lists/${encodeURIComponent(listId)}/tasks`, gPayload);
+      if (res.ok && res.data && res.data.id) {
+        newTask.gtaskId = res.data.id;
+        newTask.gtaskListId = listId;
+      }
+    }
     saveState();
     $("addSheet").classList.remove("open");
     renderAll();
-    toast(selectedTkRepeat !== "none" ? "Recurring task added" : "Task added");
+    toast(newTask.gtaskId ? "Added to Google Tasks" : "Task added");
   };
 
+  // Top-right Sync button + Settings controls
   $("syncBtn").onclick = () => {
-    if (gcalAccessToken && Date.now() < gcalTokenExpiry) {
-      pullLiveGoogleEvents();
+    if (gcalAccessToken && Date.now() < gcalTokenExpiry && gcalScopeVer === SCOPE_VER) {
+      pullLiveGoogleEvents(false);
       return;
     }
-    if (state.gcalClientId && trySilentTokenRefresh(() => pullLiveGoogleEvents())) {
-      pulseSyncStatus("Refreshing session...");
+    if (state.gcalClientId && trySilentTokenRefresh(() => pullLiveGoogleEvents(false))) {
+      updateSyncPillUi(true);
       return;
     }
-    $("gcalClientIdInput").value = state.gcalClientId || "";
-    $("syncSheet").classList.add("open");
-  };
-  $("syncSheet").onclick = (e) => {
-    if (e.target === $("syncSheet")) $("syncSheet").classList.remove("open");
+    switchTab("Settings");
+    toast("Tap Authorize / Reconnect below");
   };
 
   $("connectGcalBtn").onclick = () => {
@@ -2784,15 +3008,42 @@
       toast("Enter a Google OAuth Client ID first");
       return;
     }
-    const tc = ensureTokenClient(() => {
-      $("syncSheet").classList.remove("open");
-      pullLiveGoogleEvents();
-    });
+    const tc = ensureTokenClient(
+      () => pullLiveGoogleEvents(false),
+      () => toast("Authorization canceled or blocked")
+    );
     if (tc) {
-      tc.requestAccessToken({ prompt: "" });
+      tc.requestAccessToken({ prompt: "consent" });
     } else {
       toast("Google Identity script unavailable offline");
     }
+  };
+
+  $("forceSyncSettingsBtn").onclick = () => {
+    if (gcalAccessToken && Date.now() < gcalTokenExpiry && gcalScopeVer === SCOPE_VER) {
+      pullLiveGoogleEvents(false);
+    } else {
+      $("connectGcalBtn").click();
+    }
+  };
+
+  $("schoolCalSelect").onchange = (e) => {
+    state.schoolCalendarId = e.target.value;
+    saveState("Updated school calendar");
+  };
+  $("autoRampToggle").onchange = (e) => {
+    state.autoRampSwitch = e.target.checked;
+    saveState();
+  };
+  $("syncSeqGcalSettings").onchange = (e) => {
+    state.syncSeqToGcal = e.target.checked;
+    saveState();
+    renderAll();
+  };
+  $("restoreDismissedBtn").onclick = () => {
+    state.dismissedAutoIds = [];
+    saveState("Restored dismissed items");
+    if (gcalAccessToken) pullLiveGoogleEvents(false);
   };
 
   $("exportJsonBtn").onclick = () => {
@@ -2813,7 +3064,6 @@
         const imported = JSON.parse(reader.result);
         state = Object.assign({}, defaultState, imported);
         saveState("Backup restored");
-        $("syncSheet").classList.remove("open");
         renderAll();
       } catch (err) {
         toast("Invalid JSON file");
@@ -2827,9 +3077,9 @@
     if (activeTab === "Tasks") {
       $("headerTitle").textContent = "Tasks";
       $("headerSub").textContent = "Slack-ranked by deadline buffer";
-    } else if (activeTab === "Widgets") {
-      $("headerTitle").textContent = "Widgets";
-      $("headerSub").textContent = "Interactive Home Screen previews";
+    } else if (activeTab === "Settings") {
+      $("headerTitle").textContent = "Settings";
+      $("headerSub").textContent = "Two-way sync, calendars & backup";
     } else {
       $("headerTitle").textContent = state.selectedDate === todayStr
         ? "Today"
@@ -2841,10 +3091,10 @@
   function renderAll() {
     performDailyRolloverIfNeeded();
     renderHeader();
+    updateSyncPillUi(false);
 
     document.querySelectorAll("#calViewSeg button").forEach(b => b.classList.toggle("on", b.dataset.cview === state.calSubView));
     document.querySelectorAll("#weekSpanSeg button").forEach(b => b.classList.toggle("on", Number(b.dataset.wspan) === state.weekSpan));
-    document.querySelectorAll("#widgetLayoutMode button").forEach(b => b.classList.toggle("on", b.dataset.wmode === state.widgetMode));
 
     $("subDay").style.display = state.calSubView === "day" ? "block" : "none";
     $("subWeek").style.display = state.calSubView === "week" ? "block" : "none";
@@ -2860,15 +3110,15 @@
     }
 
     renderTasksView();
-    renderWidgetsView();
+    if (activeTab === "Settings") renderSettingsView();
   }
 
   function autoSyncIfPossible() {
     if (!state.gcalClientId) return;
-    if (gcalAccessToken && Date.now() < gcalTokenExpiry) {
-      pullLiveGoogleEvents();
+    if (gcalAccessToken && Date.now() < gcalTokenExpiry && gcalScopeVer === SCOPE_VER) {
+      pullLiveGoogleEvents(true);
     } else {
-      trySilentTokenRefresh(() => pullLiveGoogleEvents());
+      trySilentTokenRefresh(() => pullLiveGoogleEvents(true));
     }
   }
 
@@ -2878,10 +3128,24 @@
       autoSyncIfPossible();
     }
   });
+
+  // 1-minute live clock tick for the red current-time line + 45-minute background sync
+  let minuteTicks = 0;
   setInterval(() => {
+    minuteTicks++;
     performDailyRolloverIfNeeded();
-    if (!document.hidden) autoSyncIfPossible();
-  }, 45 * 60000);
+    const nowLine = $("liveNowLine");
+    if (nowLine) {
+      const now = new Date();
+      const nowMins = now.getHours() * 60 + now.getMinutes();
+      if (nowMins >= START_HOUR * 60 && nowMins <= END_HOUR * 60) {
+        nowLine.style.top = ((nowMins - START_HOUR * 60) / 60) * PX_PER_HOUR + "px";
+      }
+    }
+    if (minuteTicks % 45 === 0 && !document.hidden) {
+      autoSyncIfPossible();
+    }
+  }, 60000);
 
   renderAll();
   window.addEventListener("load", () => {
