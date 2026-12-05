@@ -4,10 +4,19 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#131413">
+<script>
+  // Apply theme before first paint (no white flash)
+  (function () {
+    try {
+      var st = JSON.parse(localStorage.getItem("today_standalone_pwa_v1") || "{}");
+      document.documentElement.dataset.theme = st.theme || "dark";
+    } catch (e) { document.documentElement.dataset.theme = "dark"; }
+  })();
+</script>
 <meta name="apple-mobile-web-app-title" content="Today">
 <title>Today</title>
-<script src="https://accounts.google.com/gsi/client" async defer></script>
 <style>
   :root {
     --bg: #f6f5f1;
@@ -26,9 +35,32 @@
     --blue-soft: rgba(43, 108, 176, 0.12);
     --ok: #2e8b57;
     --nav-h: 64px;
+    --on-sage: #ffffff;
+    color-scheme: light;
+  }
+  :root[data-theme="dark"] {
+      color-scheme: dark;
+      --on-sage: #0e1a12;
+      --bg: #121413;
+      --surface: #1b1e1c;
+      --ink: #eeede8;
+      --muted: #959990;
+      --line: #2a2e2b;
+      --chip: #242825;
+      --sage: #7fb393;
+      --sage-soft: rgba(127, 179, 147, 0.16);
+      --amber: #f0a830;
+      --amber-soft: rgba(240, 168, 48, 0.15);
+      --urgent: #ff6b5f;
+      --urgent-soft: rgba(255, 107, 95, 0.14);
+      --blue: #74aef0;
+      --blue-soft: rgba(116, 174, 240, 0.15);
+      --ok: #5cc489;
   }
   @media (prefers-color-scheme: dark) {
-    :root {
+    :root[data-theme="system"] {
+      color-scheme: dark;
+      --on-sage: #0e1a12;
       --bg: #131413;
       --surface: #1c1e1c;
       --ink: #f1f0ec;
@@ -99,9 +131,9 @@
   .day-btn .dom { font-size: 14px; font-weight: 700; }
   .day-btn .dot-ind { width: 4px; height: 4px; border-radius: 50%; background: transparent; }
   .day-btn.has-ev .dot-ind { background: var(--sage); }
-  .day-btn.active { background: var(--sage); border-color: var(--sage); color: #fff; }
-  .day-btn.active .dow { color: rgba(255,255,255,0.82); }
-  .day-btn.active .dot-ind { background: #fff; }
+  .day-btn.active { background: var(--sage); border-color: var(--sage); color: var(--on-sage); }
+  .day-btn.active .dow { color: var(--on-sage); opacity: 0.8; }
+  .day-btn.active .dot-ind { background: var(--on-sage); }
 
   .seq-card {
     background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
@@ -128,7 +160,7 @@
   .seq-now .step-title { font-size: 16px; font-weight: 700; margin: 0; overflow-wrap: anywhere; }
   .seq-now .step-next { font-size: 12px; color: var(--muted); margin-top: 2px; }
   .seq-done-btn {
-    flex: none; border: 0; background: var(--sage); color: #fff;
+    flex: none; border: 0; background: var(--sage); color: var(--on-sage);
     font-size: 14px; font-weight: 600; padding: 9px 14px; border-radius: 11px; cursor: pointer;
   }
   .seq-done-btn.all-done { background: var(--ok); }
@@ -144,7 +176,7 @@
     border: 1px solid var(--line); background: var(--chip); color: var(--ink);
     font-size: 12px; font-weight: 600; padding: 5px 10px; border-radius: 8px; cursor: pointer;
   }
-  .preset-chip.on { background: var(--sage); border-color: var(--sage); color: #fff; }
+  .preset-chip.on { background: var(--sage); border-color: var(--sage); color: var(--on-sage); }
   .preset-chip.new-ramp { border-style: dashed; color: var(--sage); background: transparent; }
   .seq-step-item {
     display: flex; align-items: center; gap: 8px; padding: 6px 0;
@@ -172,7 +204,7 @@
     border-radius: 8px; background: var(--bg); color: var(--ink); min-width: 120px;
   }
   .add-step-row button, .inline-ramp-form button {
-    border: 0; background: var(--sage); color: #fff; font-size: 13px; font-weight: 600;
+    border: 0; background: var(--sage); color: var(--on-sage); font-size: 13px; font-weight: 600;
     padding: 6px 12px; border-radius: 8px; cursor: pointer;
   }
   .ramp-mgmt-row {
@@ -188,10 +220,12 @@
     margin-bottom: 12px; overflow: hidden;
   }
   .urgent-head {
-    padding: 8px 12px; background: var(--urgent-soft); color: var(--urgent);
+    padding: 10px 12px; background: var(--urgent-soft); color: var(--urgent);
     font-size: 12px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase;
-    display: flex; justify-content: space-between;
+    display: flex; justify-content: space-between; align-items: center; cursor: pointer;
+    width: 100%; border: 0; font-family: inherit; text-align: left;
   }
+  .urgent-peek { font-size: 13px; font-weight: 500; text-transform: none; letter-spacing: 0; color: var(--ink); opacity: 0.85; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
   .cal-wrap {
     background: var(--surface); border: 1px solid var(--line); border-radius: 16px; overflow: hidden;
@@ -262,11 +296,12 @@
 
   .cal-runway {
     position: absolute; left: 6px; right: 8px; border-radius: 9px;
-    border: 1px dashed var(--line); background: rgba(128,128,128,0.03);
+    border: 1px dashed transparent; background: transparent;
     display: flex; align-items: center; justify-content: space-between;
     padding: 0 9px; font-size: 11px; color: var(--muted); cursor: pointer; z-index: 1;
   }
-  .cal-runway span.act { color: var(--sage); font-weight: 600; }
+  .cal-runway span.act { color: var(--sage); font-weight: 600; opacity: 0.85; }
+  .cal-runway:active { border-color: var(--line); background: rgba(128,128,128,0.06); }
 
   .now-line {
     position: absolute; left: -5px; right: 0; height: 2px; background: var(--urgent);
@@ -298,7 +333,7 @@
   }
   .wk-col-hdr.selected { background: var(--sage-soft); }
   .wk-col-hdr.today .wk-num {
-    background: var(--sage); color: #fff; border-radius: 99px; padding: 1px 6px; display: inline-block;
+    background: var(--sage); color: var(--on-sage); border-radius: 99px; padding: 1px 6px; display: inline-block;
   }
   .wk-allday-row {
     display: grid; padding-left: 40px; border-bottom: 1px solid var(--line); min-height: 24px;
@@ -338,10 +373,7 @@
     padding: 0 4px; margin-bottom: 8px;
   }
   .month-top strong { font-size: 16px; }
-  .month-top button {
-    border: 1px solid var(--line); background: var(--chip); color: var(--ink);
-    border-radius: 8px; padding: 5px 10px; font-size: 13px; font-weight: 700; cursor: pointer;
-  }
+
   .month-dow {
     display: grid; grid-template-columns: repeat(7, 1fr); text-align: center;
     font-size: 11px; font-weight: 700; color: var(--muted); margin-bottom: 4px;
@@ -359,7 +391,7 @@
     font-size: 11px; font-weight: 700; width: 19px; height: 19px; line-height: 19px;
     text-align: center; border-radius: 50%;
   }
-  .m-cell.today .m-num { background: var(--sage); color: #fff; }
+  .m-cell.today .m-num { background: var(--sage); color: var(--on-sage); }
   .m-pills { display: flex; flex-direction: column; gap: 2px; }
   .m-pill {
     font-size: 9px; font-weight: 600; line-height: 1.25; padding: 1px 3px;
@@ -406,7 +438,7 @@
     border-radius: 10px; font-size: 13px; font-weight: 600; padding: 7px 11px;
     min-width: 74px; text-align: center; font-variant-numeric: tabular-nums; cursor: pointer;
   }
-  .timer-pill.running { background: var(--sage); color: #fff; border-color: var(--sage); }
+  .timer-pill.running { background: var(--sage); color: var(--on-sage); border-color: var(--sage); }
 
   .task-drawer { display: none; padding: 0 12px 12px 48px; }
   .task-row.open .task-drawer { display: block; }
@@ -479,7 +511,7 @@
     cursor: pointer; position: relative;
   }
   .nav-btn.active { background: var(--sage-soft); color: var(--sage); }
-  .nav-btn.add-primary { background: var(--sage); color: #fff; }
+  .nav-btn.add-primary { background: var(--sage); color: var(--on-sage); }
   .nav-badge {
     position: absolute; top: 5px; right: 18%; background: var(--urgent); color: #fff;
     font-size: 10px; font-weight: 700; padding: 1px 5px; border-radius: 99px;
@@ -518,10 +550,10 @@
     border: 1px solid var(--line); background: var(--chip); color: var(--ink);
     font-size: 13px; font-weight: 600; padding: 7px 11px; border-radius: 9px; cursor: pointer;
   }
-  .qchip.on { background: var(--sage); border-color: var(--sage); color: #fff; }
+  .qchip.on { background: var(--sage); border-color: var(--sage); color: var(--on-sage); }
   .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .primary-submit {
-    width: 100%; border: 0; background: var(--sage); color: #fff;
+    width: 100%; border: 0; background: var(--sage); color: var(--on-sage);
     font-size: 16px; font-weight: 700; padding: 12px; border-radius: 12px; margin-top: 4px; cursor: pointer;
   }
   .secondary-btn {
@@ -541,6 +573,32 @@
     border: 0; background: transparent; color: var(--amber); font-weight: 700;
     font-size: 13px; margin-left: 8px; cursor: pointer; text-decoration: underline;
   }
+
+  /* --- v2: navigation + sync status --- */
+  .strip-nav { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+  .strip-nav strong { font-size: 13px; }
+  .icon-arr {
+    border: 1px solid var(--line); background: var(--surface); color: var(--ink);
+    border-radius: 9px; width: 36px; height: 30px; font-size: 18px; line-height: 1; cursor: pointer;
+  }
+  .seq-mini-top { display: flex; align-items: center; gap: 6px; margin-bottom: 3px; flex-wrap: wrap; }
+  .seq-ramp-name { font-size: 11px; color: var(--muted); font-weight: 600; }
+  .seq-card .step-title { font-size: 15px; }
+  .seq-ctrl-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
+  .cal-block.pending { border-style: dashed; opacity: 0.8; }
+  .cal-block.failed { border-left-color: var(--urgent); background: var(--urgent-soft); }
+  .sync-badge { font-size: 10px; font-weight: 700; color: var(--amber); }
+  .cal-block.failed .sync-badge { color: var(--urgent); }
+  .ev-note {
+    font-size: 12px; padding: 8px 10px; border-radius: 9px; background: var(--chip);
+    color: var(--muted); margin-bottom: 10px; display: none;
+  }
+  .ev-note.warn { background: var(--urgent-soft); color: var(--urgent); }
+  .settings-card input[type=password] {
+    width: 100%; font-size: 15px; padding: 10px 12px; border: 1px solid var(--line);
+    border-radius: 11px; background: var(--bg); color: var(--ink); margin-bottom: 10px;
+  }
+  .hint-line { font-size: 11px; color: var(--muted); text-align: center; margin: -4px 0 10px; }
 </style>
 </head>
 <body>
@@ -571,19 +629,24 @@
   <!-- ==================== VIEW 1: CALENDAR (DAY / WEEK / MONTH) ==================== -->
   <section class="view active" id="viewCalendar">
     <div id="subDay">
+      <div class="strip-nav">
+        <button type="button" class="icon-arr" id="prevStripBtn" aria-label="Previous week">‹</button>
+        <strong id="stripLabel">This week</strong>
+        <button type="button" class="icon-arr" id="nextStripBtn" aria-label="Next week">›</button>
+      </div>
       <div class="week-strip" id="weekStrip"></div>
       <div id="dayMainMount"></div>
     </div>
 
     <div id="subWeek" style="display:none;">
       <div class="week-nav-bar">
-        <button type="button" class="nav-arr" id="prevWeekBtn">Prev</button>
+        <button type="button" class="icon-arr" id="prevWeekBtn" aria-label="Previous week">‹</button>
         <strong id="weekRangeLabel" style="font-size:13px;">Week</strong>
         <div class="view-seg" id="weekSpanSeg">
           <button type="button" data-wspan="5" class="on">5d</button>
           <button type="button" data-wspan="7">7d</button>
         </div>
-        <button type="button" class="nav-arr" id="nextWeekBtn">Next</button>
+        <button type="button" class="icon-arr" id="nextWeekBtn" aria-label="Next week">›</button>
       </div>
       <div class="week-grid-wrap">
         <div class="week-cols-head" id="wkColsHead"></div>
@@ -592,22 +655,22 @@
           <div class="week-body" id="wkBody"></div>
         </div>
       </div>
-      <div id="weekInlineDayMount"></div>
+      <div class="hint-line">Tap a day to open it</div>
     </div>
 
     <div id="subMonth" style="display:none;">
       <div class="month-card">
         <div class="month-top">
-          <button type="button" id="prevMonthBtn">Prev</button>
+          <button type="button" class="icon-arr" id="prevMonthBtn" aria-label="Previous month">‹</button>
           <strong id="monthTitleLabel">December 2026</strong>
-          <button type="button" id="nextMonthBtn">Next</button>
+          <button type="button" class="icon-arr" id="nextMonthBtn" aria-label="Next month">›</button>
         </div>
         <div class="month-dow">
-          <span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span>
+          <span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span>
         </div>
         <div class="month-grid" id="monthGrid"></div>
       </div>
-      <div id="monthInlineDayMount"></div>
+      <div class="hint-line">Tap a day to open it</div>
     </div>
   </section>
 
@@ -638,23 +701,28 @@
   <!-- ==================== VIEW 3: SETTINGS & SYNC ==================== -->
   <section class="view" id="viewSettings">
     <div class="settings-card">
-      <h3>Google Account & Two-Way Sync</h3>
-      <p>Connects Google Calendar (all sub-calendars) and Google Tasks with read/write sync.</p>
+      <h3>Google Connection</h3>
+      <p>The app talks to Google through your own Apps Script, so you never sign in here. Paste the Web App URL and key from the script setup once.</p>
       <div class="status-row">
-        <span>Connection Status</span>
+        <span>Status</span>
         <span class="status-pill" id="settingsAuthStatus">Not Connected</span>
       </div>
       <div class="status-row">
         <span>Last Sync</span>
         <span id="settingsLastSync" style="color:var(--muted);">Never</span>
       </div>
+      <div class="status-row">
+        <span>Changes waiting to sync</span>
+        <span id="settingsPending" style="color:var(--muted);">0</span>
+      </div>
       <div class="status-row" style="margin-bottom:10px;">
-        <span>Synced Calendars</span>
+        <span>Calendars</span>
         <span id="settingsCalCount" style="color:var(--muted);">0 calendars</span>
       </div>
-      <input type="text" id="gcalClientIdInput" placeholder="Google OAuth 2.0 Web Client ID">
+      <input type="text" id="backendUrlInput" placeholder="Web App URL (https://script.google.com/macros/s/.../exec)" autocomplete="off" autocapitalize="off" spellcheck="false">
+      <input type="password" id="backendKeyInput" placeholder="App key (from the setup log)" autocomplete="off">
       <div class="two-col">
-        <button type="button" class="primary-submit" id="connectGcalBtn" style="margin-top:0;">Authorize / Reconnect</button>
+        <button type="button" class="primary-submit" id="saveBackendBtn" style="margin-top:0;">Save & Test</button>
         <button type="button" class="secondary-btn" id="forceSyncSettingsBtn">Sync Now</button>
       </div>
     </div>
@@ -662,8 +730,22 @@
     <div class="settings-card">
       <h3>Calendar & Ramp Defaults</h3>
       <div class="status-row">
-        <span>School Sub-Calendar</span>
+        <span>Save School events to</span>
         <select id="schoolCalSelect" style="width:auto; max-width:200px; margin-bottom:0; padding:5px 8px; font-size:13px;">
+          <option value="primary">Primary</option>
+        </select>
+      </div>
+      <div class="status-row">
+        <span>Appearance</span>
+        <select id="themeSelect" style="width:auto; max-width:200px; margin-bottom:0; padding:5px 8px; font-size:13px;">
+          <option value="dark">Dark</option>
+          <option value="light">Light</option>
+          <option value="system">Match phone</option>
+        </select>
+      </div>
+      <div class="status-row">
+        <span>Save Work events to</span>
+        <select id="workCalSelect" style="width:auto; max-width:200px; margin-bottom:0; padding:5px 8px; font-size:13px;">
           <option value="primary">Primary</option>
         </select>
       </div>
@@ -693,26 +775,27 @@
 <!-- Reusable Day Schedule & Active Sequence Component Template -->
 <template id="dayScheduleTpl">
   <div class="seq-card" id="seqCardBox">
-    <div class="seq-top">
-      <span class="seq-badge" id="seqProgressBadge">Step 1 of 5</span>
-      <div class="seq-right-ctrls">
-        <button type="button" class="gym-toggle-pill on" id="seqGymToggleBtn" title="Toggle Gym step in active ramp">Gym: On</button>
-        <label class="seq-launch">Launch <input type="time" id="seqLaunchTime" value="08:30"></label>
-      </div>
-    </div>
-    <div class="preset-row" id="seqQuickPresetRow" style="margin-bottom:8px;"></div>
     <div class="seq-active-row">
       <div class="seq-now">
-        <div class="step-title" id="seqCurrentTitle">1. Gym (straight out the door)</div>
-        <div class="step-next" id="seqNextTitle">Next: Walk Lucy</div>
+        <div class="seq-mini-top">
+          <span class="seq-badge" id="seqProgressBadge">Step 1 of 5</span>
+          <span class="seq-ramp-name" id="seqRampName"></span>
+        </div>
+        <div class="step-title" id="seqCurrentTitle"></div>
+        <div class="step-next" id="seqNextTitle"></div>
       </div>
       <button type="button" class="seq-done-btn" id="seqDoneBtn">Done</button>
     </div>
     <div class="seq-foot">
-      <button type="button" class="text-link" id="toggleSeqDrawer">View / Edit Chain</button>
-      <button type="button" class="text-link" id="resetSeqBtn">Reset Chain</button>
+      <button type="button" class="text-link" id="toggleSeqDrawer">Routine settings ▾</button>
+      <button type="button" class="text-link" id="resetSeqBtn">Reset</button>
     </div>
     <div class="seq-drawer" id="seqDrawer">
+      <div class="preset-row" id="seqQuickPresetRow"></div>
+      <div class="seq-ctrl-row">
+        <button type="button" class="gym-toggle-pill on" id="seqGymToggleBtn" title="Toggle Gym step in active ramp">Gym: On</button>
+        <label class="seq-launch">Launch <input type="time" id="seqLaunchTime" value="08:30"></label>
+      </div>
       <div id="seqFullList"></div>
       <div class="add-step-row">
         <input type="text" id="newSeqStepInput" placeholder="Add sequence step...">
@@ -732,17 +815,20 @@
   </div>
 
   <div class="urgent-banner" id="todayUrgentWrap" style="display:none;">
-    <div class="urgent-head">
-      <span id="dayTasksBannerTitle">Urgent Tasks</span>
-      <span id="todayUrgentCount"></span>
-    </div>
-    <div id="todayUrgentList"></div>
+    <button type="button" class="urgent-head" id="urgentHeadBtn">
+      <span style="min-width:0; flex:1;">
+        <span id="dayTasksBannerTitle">Urgent Tasks</span>
+        <div class="urgent-peek" id="urgentPeek"></div>
+      </span>
+      <span id="todayUrgentCount" style="flex:none; margin-left:10px;"></span>
+    </button>
+    <div id="todayUrgentList" style="display:none;"></div>
   </div>
 
   <div class="cal-wrap">
     <div class="cal-header-bar">
       <strong id="calGridLabel">Day Schedule</strong>
-      <span>Tap block to edit - Tap gap to fill</span>
+      <span id="dayFreeTotal"></span>
     </div>
     <div class="allday-strip" id="alldayStrip"></div>
     <div class="cal-scroll" id="calScroll">
@@ -782,6 +868,7 @@
     </div>
 
     <form id="formEvent">
+      <div class="ev-note" id="evNote"></div>
       <input type="text" id="evTitle" placeholder="Event title (e.g., Study or Dinner)" required>
       <div class="two-col">
         <input type="date" id="evDate">
@@ -866,7 +953,6 @@
   const SIZE_LABEL = { S: "Small", M: "Medium", L: "Large", XL: "XL" };
   const CAT_LABEL = { personal: "Personal", errand: "Errand", chore: "Chore", school: "School", job: "Job Search" };
   const STORE_KEY = "today_standalone_pwa_v1";
-  const SCOPE_VER = "v2_tasks_rw";
   const START_HOUR = 6;
   const END_HOUR = 24;
   const PX_PER_HOUR = 54;
@@ -971,12 +1057,17 @@
     activePreset: "school",
     includeGym: true,
     autoRampSwitch: true,
+    theme: "dark",
     syncSeqToGcal: true,
-    gcalClientId: "",
+    backendUrl: "",
+    backendKey: "",
     schoolCalendarId: "primary",
+    workCalendarId: "primary",
     defaultTaskListId: "@default",
     calendarsMeta: [],
     lastSyncAt: "",
+    lastSyncError: "",
+    outbox: [],
     presets: JSON.parse(JSON.stringify(defaultPresets)),
     events: [],
     eventCommuteOverrides: {},
@@ -999,13 +1090,13 @@
   let selectedTkRepeat = "none";
   let doneOpen = false;
   let seqDrawerOpen = false;
+  let urgentOpen = false;
   let tickInterval = null;
-  let gcalAccessToken = localStorage.getItem("today_gcal_token") || null;
-  let gcalTokenExpiry = Number(localStorage.getItem("today_gcal_expiry") || 0);
-  let gcalScopeVer = localStorage.getItem("today_gcal_scope_ver") || "";
-  let tokenClient = null;
-  let silentRefreshInFlight = false;
+  let syncInFlight = false;
+  let inFlightOpIds = new Set();
   let undoSnapshot = null;
+  // Old browser-login tokens are no longer used
+  ["today_gcal_token", "today_gcal_expiry", "today_gcal_scope_ver"].forEach(k => localStorage.removeItem(k));
 
   function inferCommuteMins(title = "", location = "", commuteOverride = "auto") {
     if (commuteOverride !== "auto" && commuteOverride !== undefined && commuteOverride !== null) {
@@ -1046,54 +1137,175 @@
     }
   }
 
-  function setGcalToken(token, expiresInSec = 3500) {
-    gcalAccessToken = token;
-    gcalTokenExpiry = Date.now() + (expiresInSec - 120) * 1000;
-    if (token) {
-      localStorage.setItem("today_gcal_token", token);
-      localStorage.setItem("today_gcal_expiry", String(gcalTokenExpiry));
-      localStorage.setItem("today_gcal_scope_ver", SCOPE_VER);
-      gcalScopeVer = SCOPE_VER;
-    } else {
-      localStorage.removeItem("today_gcal_token");
-      localStorage.removeItem("today_gcal_expiry");
+  // ---------- Google backend (Apps Script) client ----------
+  function backendReady() { return Boolean(state.backendUrl && state.backendKey); }
+
+  async function callBackend(action, extra = {}) {
+    if (!backendReady()) return { ok: false, error: "Not connected" };
+    let res;
+    try {
+      res = await fetch(state.backendUrl, {
+        method: "POST",
+        // text/plain keeps this a "simple" request, so Apps Script doesn't need CORS preflight
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify(Object.assign({ key: state.backendKey, action }, extra))
+      });
+    } catch (e) {
+      return { ok: false, error: "Offline or network error", offline: true };
+    }
+    if (!res.ok) return { ok: false, error: `HTTP ${res.status}` };
+    try {
+      return await res.json();
+    } catch (e) {
+      return { ok: false, error: "Unexpected response - check the URL ends in /exec and access is 'Anyone'" };
     }
   }
 
-  function ensureTokenClient(onSuccess, onError) {
-    if (!state.gcalClientId || !(window.google && google.accounts && google.accounts.oauth2)) return null;
-    tokenClient = google.accounts.oauth2.initTokenClient({
-      client_id: state.gcalClientId,
-      scope: "https://www.googleapis.com/auth/calendar.readonly https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/tasks",
-      callback: (resp) => {
-        silentRefreshInFlight = false;
-        if (resp && resp.access_token) {
-          setGcalToken(resp.access_token, Number(resp.expires_in || 3500));
-          if (onSuccess) onSuccess();
+  // ---------- Outbox: every change is queued until Google confirms it ----------
+  function newOpId() { return "op_" + Date.now() + "_" + Math.random().toString(36).slice(2, 7); }
+  function pendingCount() { return (state.outbox || []).length; }
+  function hasOp(type, localId) { return state.outbox.some(o => o.type === type && o.localId === localId); }
+  function dropOps(localId, types) {
+    state.outbox = state.outbox.filter(o => !(o.localId === localId && (!types || types.includes(o.type)) && !inFlightOpIds.has(o.opId)));
+  }
+
+  function queueEventInsert(ev) {
+    ev.syncState = "pending";
+    ev.syncError = "";
+    if (!hasOp("event.insert", ev.id)) state.outbox.push({ opId: newOpId(), type: "event.insert", localId: ev.id });
+  }
+  function queueEventPatch(ev) {
+    // Insert not sent yet: it will carry the latest fields, no patch needed.
+    const pendingInsert = state.outbox.find(o => o.type === "event.insert" && o.localId === ev.id && !inFlightOpIds.has(o.opId));
+    ev.syncState = "pending";
+    if (pendingInsert) return;
+    dropOps(ev.id, ["event.patch"]);
+    state.outbox.push({ opId: newOpId(), type: "event.patch", localId: ev.id });
+  }
+  function queueEventDelete(ev) {
+    const hadUnsentInsert = state.outbox.some(o => o.type === "event.insert" && o.localId === ev.id && !inFlightOpIds.has(o.opId));
+    dropOps(ev.id);
+    if (hadUnsentInsert || (!ev.gcalId && ev.syncState === "failed")) return;
+    if (ev.gcalId) {
+      state.outbox.push({ opId: newOpId(), type: "event.delete", localId: ev.id, calendarId: ev.calendarId || "primary", eventId: ev.gcalId });
+    } else {
+      // Insert is in flight: delete once it has an ID
+      state.outbox.push({ opId: newOpId(), type: "event.delete", localId: ev.id, calendarId: null, eventId: null });
+    }
+  }
+  function queueTaskInsert(t) {
+    if (!hasOp("task.insert", t.id)) state.outbox.push({ opId: newOpId(), type: "task.insert", localId: t.id });
+  }
+  function queueTaskStatus(t) {
+    if (!t.gtaskId && !hasOp("task.insert", t.id)) return;
+    dropOps(t.id, ["task.patch"]);
+    state.outbox.push({ opId: newOpId(), type: "task.patch", localId: t.id });
+  }
+
+  function buildEventResource(ev) {
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const r = { summary: ev.title, location: ev.location || "" };
+    if (ev.allDay) {
+      r.start = { date: ev.date };
+      r.end = { date: addDaysStr(ev.date, 1) };
+    } else {
+      // Ends at midnight or wraps past it -> end is on the next day
+      const overnight = ev.end === "00:00" || toMins(ev.end) <= toMins(ev.start);
+      const endDate = overnight ? addDaysStr(ev.date, 1) : ev.date;
+      r.start = { dateTime: `${ev.date}T${ev.start}:00`, timeZone: tz };
+      r.end = { dateTime: `${endDate}T${ev.end}:00`, timeZone: tz };
+    }
+    return r;
+  }
+
+  // Resolve queued ops into concrete API requests using the latest local data.
+  function buildOpsForSend() {
+    const out = [];
+    state.outbox.forEach(op => {
+      if (op.type.startsWith("event.")) {
+        const ev = state.events.find(e => e.id === op.localId);
+        if (op.type === "event.insert") {
+          if (!ev) return;
+          const resource = buildEventResource(ev);
+          const rr = buildRrule(ev.repeat);
+          if (rr) resource.recurrence = rr;
+          out.push({ opId: op.opId, type: op.type, calendarId: ev.calendarId || targetCalendarIdForCategory(ev.cal), resource });
+        } else if (op.type === "event.patch") {
+          if (!ev || !ev.gcalId) return;
+          out.push({ opId: op.opId, type: op.type, calendarId: ev.calendarId || "primary", eventId: ev.gcalId, resource: buildEventResource(ev) });
+        } else if (op.type === "event.delete") {
+          if (!op.eventId) return;
+          out.push({ opId: op.opId, type: op.type, calendarId: op.calendarId || "primary", eventId: op.eventId });
         }
-      },
-      error_callback: () => {
-        silentRefreshInFlight = false;
-        if (onError) onError();
+      } else {
+        const t = state.tasks.find(x => x.id === op.localId);
+        if (!t) return;
+        if (op.type === "task.insert") {
+          const resource = { title: t.title };
+          if (t.due) resource.due = `${t.due}T00:00:00.000Z`;
+          if (t.notes) resource.notes = t.notes;
+          out.push({ opId: op.opId, type: op.type, listId: state.defaultTaskListId || "@default", resource });
+        } else if (op.type === "task.patch") {
+          if (!t.gtaskId) return;
+          out.push({ opId: op.opId, type: op.type, listId: t.gtaskListId || state.defaultTaskListId || "@default", taskId: t.gtaskId, resource: { status: t.done ? "completed" : "needsAction" } });
+        }
       }
     });
-    return tokenClient;
+    return out;
   }
 
-  function trySilentTokenRefresh(onRefreshed) {
-    if (silentRefreshInFlight || !state.gcalClientId || gcalScopeVer !== SCOPE_VER) return false;
-    const tc = ensureTokenClient(onRefreshed, () => {
-      updateSyncPillUi();
+  // Returns titles of changes Google permanently rejected.
+  function applyOpResults(sentOps, results) {
+    const failures = [];
+    results.forEach(r => {
+      const op = state.outbox.find(o => o.opId === r.opId);
+      const sent = sentOps.find(o => o.opId === r.opId);
+      if (!op || !sent) return;
+      const ev = state.events.find(e => e.id === op.localId);
+      const t = state.tasks.find(x => x.id === op.localId);
+      if (r.ok) {
+        state.outbox = state.outbox.filter(o => o.opId !== r.opId);
+        if (op.type === "event.insert" && ev && r.data) {
+          ev.gcalId = r.data.id;
+          ev.calendarId = r.data.calendarId || sent.calendarId;
+          state.eventCommuteOverrides[ev.gcalId] = ev.commuteMode || "auto";
+          // A delete queued while the insert was in flight can now run
+          state.outbox.forEach(o => {
+            if (o.type === "event.delete" && o.localId === ev.id && !o.eventId) {
+              o.eventId = ev.gcalId; o.calendarId = ev.calendarId;
+            }
+          });
+        }
+        if (op.type === "task.insert" && t && r.data) {
+          t.gtaskId = r.data.id;
+          t.gtaskListId = r.data.listId;
+        }
+      } else if (r.permanent) {
+        state.outbox = state.outbox.filter(o => o.opId !== r.opId);
+        if (op.type === "event.insert" && ev) {
+          ev.syncState = "failed";
+          ev.syncError = r.error || "Rejected by Google";
+          failures.push(ev.title);
+        } else if (op.type === "event.patch" && ev) {
+          ev.syncState = "synced"; // fall back to Google's version on this sync
+          failures.push(ev.title);
+        } else if (t) {
+          failures.push(t.title);
+        }
+      }
+      // transient errors: leave in outbox, retry next sync
     });
-    if (!tc) return false;
-    silentRefreshInFlight = true;
-    try {
-      tc.requestAccessToken({ prompt: "" });
-      return true;
-    } catch (e) {
-      silentRefreshInFlight = false;
-      return false;
-    }
+    return failures;
+  }
+
+  function attachSwipe(el, onSwipe) {
+    let sx = 0, sy = 0;
+    el.addEventListener("touchstart", e => { sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, { passive: true });
+    el.addEventListener("touchend", e => {
+      const dx = e.changedTouches[0].clientX - sx;
+      const dy = e.changedTouches[0].clientY - sy;
+      if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 2) onSwipe(dx < 0 ? 1 : -1);
+    }, { passive: true });
   }
 
   function loadState() {
@@ -1116,6 +1328,16 @@
         }
         merged.tasks = (merged.tasks || []).filter(t => !["t1", "t2", "t3"].includes(t.id));
         merged.events = (merged.events || []).filter(e => !["e0", "e1", "e2", "e3", "e4"].includes(e.id));
+        // v2 migration: queue any old local-only events so they finally reach Google
+        if (!Array.isArray(merged.outbox)) merged.outbox = [];
+        delete merged.gcalClientId;
+        merged.events = merged.events.filter(e => !/^e_\d+_\d+$/.test(e.id)); // old offline repeat copies
+        merged.events.forEach(e => {
+          if (/^e_\d+$/.test(e.id) && !e.gcalId && !e.syncState) {
+            e.syncState = "pending";
+            merged.outbox.push({ opId: "op_mig_" + e.id, type: "event.insert", localId: e.id });
+          }
+        });
         return merged;
       }
     } catch (e) {}
@@ -1188,41 +1410,19 @@
       txt.textContent = "Syncing...";
       return;
     }
-    const isLive = Boolean(gcalAccessToken && Date.now() < gcalTokenExpiry && gcalScopeVer === SCOPE_VER);
-    dot.className = isLive ? "sync-dot" : "sync-dot off";
-    txt.textContent = isLive ? "Sync Live" : "Reconnect";
-  }
-
-  async function googleApiRequest(baseUrl, method, path, bodyObj = null) {
-    if (!gcalAccessToken) return { ok: false, status: 401, data: null };
-    try {
-      const res = await fetch(`${baseUrl}${path}`, {
-        method,
-        headers: {
-          "Authorization": `Bearer ${gcalAccessToken}`,
-          "Content-Type": "application/json"
-        },
-        body: bodyObj ? JSON.stringify(bodyObj) : null
-      });
-      if (res.status === 401 || res.status === 403) {
-        setGcalToken(null);
-        updateSyncPillUi(false);
-        return { ok: false, status: res.status, data: null };
-      }
-      if (!res.ok) return { ok: false, status: res.status, data: null };
-      const data = (method === "DELETE" || res.status === 204) ? true : await res.json();
-      return { ok: true, status: res.status, data };
-    } catch (e) {
-      return { ok: false, status: 0, data: null };
+    if (!backendReady()) {
+      dot.className = "sync-dot off";
+      txt.textContent = "Connect";
+      return;
     }
-  }
-
-  function gcalApiRequest(method, path, bodyObj = null) {
-    return googleApiRequest("https://www.googleapis.com/calendar/v3", method, path, bodyObj);
-  }
-
-  function gtasksApiRequest(method, path, bodyObj = null) {
-    return googleApiRequest("https://tasks.googleapis.com/tasks/v1", method, path, bodyObj);
+    const n = pendingCount();
+    if (state.lastSyncError || n) {
+      dot.className = "sync-dot busy";
+      txt.textContent = n ? `${n} unsynced` : "Retry sync";
+      return;
+    }
+    dot.className = "sync-dot";
+    txt.textContent = state.lastSyncAt ? `Synced ${state.lastSyncAt}` : "Sync";
   }
 
   function inferTaskSize(title) {
@@ -1240,41 +1440,60 @@
     return "personal";
   }
 
-  async function pullLiveGoogleEvents(silent = false) {
-    if (!gcalAccessToken) {
-      updateSyncPillUi(false);
-      return;
+  async function syncNow(silent = false) {
+    if (!backendReady()) {
+      updateSyncPillUi();
+      if (!silent) { toast("Connect Google in Settings first"); switchTab("Settings"); }
+      return { ok: false };
     }
+    if (syncInFlight) return { ok: false, busy: true };
+    syncInFlight = true;
     updateSyncPillUi(true);
-    const timeMin = new Date(parseDateStr(addDaysStr(todayStr, -7))).toISOString();
-    const timeMax = new Date(parseDateStr(addDaysStr(todayStr, 50))).toISOString();
-
-    const calListRes = await gcalApiRequest("GET", "/users/me/calendarList");
-    if (!calListRes.ok) {
-      updateSyncPillUi(false);
-      if (!silent) {
-        if (calListRes.status === 401 || calListRes.status === 403) {
-          toast("Permissions updated - tap Authorize in Settings");
-          switchTab("Settings");
-        } else {
-          toast("Sync failed (offline or network error)");
-        }
-      }
-      return;
+    const ops = buildOpsForSend();
+    inFlightOpIds = new Set(ops.map(o => o.opId));
+    const timeMin = parseDateStr(addDaysStr(todayStr, -7)).toISOString();
+    const timeMax = parseDateStr(addDaysStr(todayStr, 60)).toISOString();
+    const res = await callBackend("sync", { ops, timeMin, timeMax });
+    syncInFlight = false;
+    inFlightOpIds = new Set();
+    if (!res || !res.ok) {
+      state.lastSyncError = (res && res.error) || "Sync failed";
+      saveState();
+      renderAll();
+      if (!silent) toast(state.lastSyncError === "Unauthorized" ? "Key rejected - check Settings" : `Sync failed: ${state.lastSyncError}`);
+      return { ok: false };
     }
+    state.lastSyncError = "";
+    const failures = applyOpResults(ops, res.results || []);
+    ingestRemote(res);
+    state.lastSyncAt = new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    applyAutoRampIfNeeded(false);
+    saveState();
+    renderAll();
+    if (failures.length) toast(`Google rejected "${failures[0]}" - tap it to fix`);
+    else if (!silent) toast("Synced with Google");
+    return { ok: true, failures };
+  }
 
-    const calendars = Array.isArray(calListRes.data.items)
-      ? calListDataFilter(calListRes.data.items)
-      : [{ id: "primary", summary: "Primary", accessRole: "owner" }];
-
-    state.calendarsMeta = calendars.map(c => ({ id: c.id, summary: c.summary || c.id, accessRole: c.accessRole || "reader" }));
-    const autoSchoolCal = calendars.find(c => /fall|school|utd|class/i.test(c.summary || ""));
-    if (autoSchoolCal && (!state.schoolCalendarId || state.schoolCalendarId === "primary")) {
-      state.schoolCalendarId = autoSchoolCal.id;
+  function ingestRemote(res) {
+    const calendars = Array.isArray(res.calendars) ? res.calendars : [];
+    state.calendarsMeta = calendars.map(c => ({
+      id: c.id, summary: c.summary || c.id, accessRole: c.accessRole || "reader",
+      writable: Boolean(c.writable), primary: Boolean(c.primary)
+    }));
+    // Only ever write to calendars you own or can edit
+    const writable = calendars.filter(c => c.writable);
+    if (state.schoolCalendarId !== "primary" && !writable.some(c => c.id === state.schoolCalendarId)) {
+      const auto = writable.find(c => !c.primary && /fall|school|utd|class/i.test(c.summary || ""));
+      state.schoolCalendarId = auto ? auto.id : "primary";
+    }
+    if (state.workCalendarId !== "primary" && !writable.some(c => c.id === state.workCalendarId)) {
+      state.workCalendarId = "primary";
     }
 
     const allMappedEvents = [];
     const autoTasks = [];
+    const manualGtaskIds = new Set((state.tasks || []).filter(t => !t.isAuto && t.gtaskId).map(t => t.gtaskId));
 
     for (const cal of calendars) {
       const sumLower = (cal.summary || "").toLowerCase();
@@ -1282,13 +1501,7 @@
         ? "school"
         : (sumLower.includes("work") ? "work" : "personal");
 
-      const evRes = await gcalApiRequest(
-        "GET",
-        `/calendars/${encodeURIComponent(cal.id)}/events?singleEvents=true&orderBy=startTime&timeMin=${encodeURIComponent(timeMin)}&timeMax=${encodeURIComponent(timeMax)}`
-      );
-      if (!evRes.ok || !Array.isArray(evRes.data.items)) continue;
-
-      evRes.data.items.forEach(item => {
+      (cal.items || []).forEach(item => {
         const isAllDay = Boolean(item.start && item.start.date);
         const title = item.summary || "(Untitled)";
         const location = item.location || "";
@@ -1307,7 +1520,7 @@
               id: curDs === startDs ? item.id : `${item.id}_${curDs}`,
               gcalId: item.id,
               calendarId: cal.id,
-              accessRole: cal.accessRole || "reader",
+              accessRole: cal.accessRole || "reader", readOnly: !cal.writable,
               date: curDs,
               title,
               location,
@@ -1327,12 +1540,12 @@
           const eDt = new Date(item.end.dateTime);
           const date = localDateStr(sDt);
           const start = localTimeStr(sDt);
-          const end = localTimeStr(eDt);
+          const end = localDateStr(eDt) > date ? "00:00" : localTimeStr(eDt);
           allMappedEvents.push({
             id: item.id,
             gcalId: item.id,
             calendarId: cal.id,
-            accessRole: cal.accessRole || "reader",
+            accessRole: cal.accessRole || "reader", readOnly: !cal.writable,
             date,
             title,
             location,
@@ -1418,20 +1631,13 @@
       });
     }
 
-    // Pull native Google Tasks (two-way sync)
-    const taskListsRes = await gtasksApiRequest("GET", "/users/@me/lists");
-    if (taskListsRes.ok && Array.isArray(taskListsRes.data.items)) {
-      if (taskListsRes.data.items.length) {
-        state.defaultTaskListId = taskListsRes.data.items[0].id;
-      }
-      for (const tList of taskListsRes.data.items) {
-        const tasksRes = await gtasksApiRequest(
-          "GET",
-          `/lists/${encodeURIComponent(tList.id)}/tasks?showCompleted=false&showHidden=false`
-        );
-        if (!tasksRes.ok || !Array.isArray(tasksRes.data.items)) continue;
-        tasksRes.data.items.forEach(gt => {
+    // Google Tasks (two-way)
+    const taskLists = Array.isArray(res.taskLists) ? res.taskLists : [];
+    if (taskLists.length) state.defaultTaskListId = taskLists[0].id;
+    for (const tList of taskLists) {
+      (tList.items || []).forEach(gt => {
           if (!gt.title) return;
+          if (manualGtaskIds.has(gt.id)) return; // created from this app; already shown
           const autoId = `auto_gtask_${gt.id}`;
           if (state.dismissedAutoIds.includes(autoId)) return;
           const dueStr = gt.due ? gt.due.slice(0, 10) : "";
@@ -1453,8 +1659,7 @@
             timerStart: null,
             totalMs: 0
           });
-        });
-      }
+      });
     }
 
     const nextKonyar = allMappedEvents
@@ -1529,7 +1734,15 @@
       }
     });
 
-    state.events = allMappedEvents;
+    // Merge: Google is the source of truth, EXCEPT local changes still waiting to sync.
+    const waitingIds = new Set(state.outbox.filter(o => o.localId).map(o => o.localId));
+    const deletedGcalIds = new Set(state.outbox.filter(o => o.type === "event.delete" && o.eventId).map(o => o.eventId));
+    const localKeep = (state.events || []).filter(e => e.syncState === "failed" || waitingIds.has(e.id));
+    const localKeepIds = new Set(localKeep.map(e => e.id));
+    state.events = [
+      ...allMappedEvents.filter(e => !localKeepIds.has(e.id) && !deletedGcalIds.has(e.gcalId)),
+      ...localKeep
+    ];
 
     const existingById = new Map((state.tasks || []).map(t => [t.id, t]));
     const manualTasks = (state.tasks || []).filter(t => !t.isAuto);
@@ -1543,22 +1756,16 @@
       }) : t;
     });
     state.tasks = [...manualTasks, ...hydratedAuto];
-    state.lastSyncAt = new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-
-    // Re-evaluate today's suggested ramp now that live calendar events are loaded
-    applyAutoRampIfNeeded(false);
-
-    updateSyncPillUi(false);
-    saveState(silent ? null : `Synced ${dedupedAuto.length} tasks & deadlines`);
-    renderAll();
   }
 
-  function calListDataFilter(items) {
-    return items.filter(c => !c.id.includes("#holiday@") && !c.id.includes("#contacts@"));
+  function writableCalIds() {
+    return new Set((state.calendarsMeta || []).filter(c => c.writable).map(c => c.id));
   }
 
   function targetCalendarIdForCategory(calCat) {
-    if (calCat === "school" && state.schoolCalendarId) return state.schoolCalendarId;
+    const w = writableCalIds();
+    if (calCat === "school" && state.schoolCalendarId && w.has(state.schoolCalendarId)) return state.schoolCalendarId;
+    if (calCat === "work" && state.workCalendarId && w.has(state.workCalendarId)) return state.workCalendarId;
     return "primary";
   }
 
@@ -1569,46 +1776,6 @@
     if (repeatCode === "MWF") return ["RRULE:FREQ=WEEKLY;BYDAY=MO,WE,FR;COUNT=48"];
     if (repeatCode === "TTH") return ["RRULE:FREQ=WEEKLY;BYDAY=TU,TH;COUNT=32"];
     return null;
-  }
-
-  async function pushEventToGoogle(ev, isNew) {
-    if (!gcalAccessToken) return false;
-    const payload = ev.allDay
-      ? { summary: ev.title, location: ev.location || undefined, start: { date: ev.date }, end: { date: addDaysStr(ev.date, 1) } }
-      : {
-          summary: ev.title,
-          location: ev.location || undefined,
-          start: { dateTime: `${ev.date}T${ev.start}:00`, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone },
-          end: { dateTime: `${ev.date}T${ev.end}:00`, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }
-        };
-    const rrule = buildRrule(ev.repeat);
-    if (rrule) payload.recurrence = rrule;
-    if (isNew) {
-      const targetCal = targetCalendarIdForCategory(ev.cal);
-      const res = await gcalApiRequest("POST", `/calendars/${encodeURIComponent(targetCal)}/events`, payload);
-      if (res.ok && res.data && res.data.id) {
-        ev.gcalId = res.data.id;
-        ev.calendarId = targetCal;
-        saveState();
-        return true;
-      }
-      return false;
-    } else if (ev.gcalId) {
-      const targetCal = ev.calendarId || "primary";
-      const res = await gcalApiRequest("PATCH", `/calendars/${encodeURIComponent(targetCal)}/events/${encodeURIComponent(ev.gcalId)}`, payload);
-      return res.ok;
-    }
-    return false;
-  }
-
-  async function syncGoogleTaskCompletion(t) {
-    if (!gcalAccessToken || !t.gtaskId) return;
-    const listId = t.gtaskListId || state.defaultTaskListId || "@default";
-    await gtasksApiRequest(
-      "PATCH",
-      `/lists/${encodeURIComponent(listId)}/tasks/${encodeURIComponent(t.gtaskId)}`,
-      { id: t.gtaskId, status: t.done ? "completed" : "needsAction" }
-    );
   }
 
   function dueDateObj(t) {
@@ -1776,6 +1943,7 @@
       const total = activeSteps.length;
       const nextIdx = activeSteps.findIndex(s => !s.done);
       containerEl.querySelector("#seqLaunchTime").value = preset.launchTime;
+      containerEl.querySelector("#seqRampName").textContent = preset.name;
       containerEl.querySelector("#syncSeqGcal").checked = state.syncSeqToGcal;
 
       const gymBtn = containerEl.querySelector("#seqGymToggleBtn");
@@ -1806,7 +1974,9 @@
       }
 
       const drawer = containerEl.querySelector("#seqDrawer");
+      const drawerToggle = containerEl.querySelector("#toggleSeqDrawer");
       if (seqDrawerOpen) drawer.classList.add("open");
+      drawerToggle.textContent = seqDrawerOpen ? "Hide routine settings ▴" : "Routine settings ▾";
 
       const qRow = containerEl.querySelector("#seqQuickPresetRow");
       Object.entries(state.presets).forEach(([key, pObj]) => {
@@ -1981,6 +2151,7 @@
         inlineRampMode = null;
         editingStepId = null;
         drawer.classList.toggle("open", seqDrawerOpen);
+        drawerToggle.textContent = seqDrawerOpen ? "Hide routine settings ▴" : "Routine settings ▾";
       };
       containerEl.querySelector("#resetSeqBtn").onclick = () => {
         preset.steps.forEach(s => { s.done = false; });
@@ -2018,7 +2189,10 @@
     if (relevantTasks.length) {
       uWrap.style.display = "block";
       containerEl.querySelector("#dayTasksBannerTitle").textContent = targetDate === todayStr ? "Urgent & Due Today" : "Due on This Day";
-      containerEl.querySelector("#todayUrgentCount").textContent = `${relevantTasks.length} item${relevantTasks.length > 1 ? "s" : ""}`;
+      containerEl.querySelector("#todayUrgentCount").textContent = `${relevantTasks.length} ${urgentOpen ? "▴" : "▾"}`;
+      containerEl.querySelector("#urgentPeek").textContent = urgentOpen ? "" : relevantTasks.map(t => t.title).join(" · ");
+      uList.style.display = urgentOpen ? "block" : "none";
+      containerEl.querySelector("#urgentHeadBtn").onclick = () => { urgentOpen = !urgentOpen; renderAll(); };
       relevantTasks.forEach(t => uList.appendChild(buildTaskRow(t, bucket(t))));
     }
 
@@ -2121,6 +2295,7 @@
       eMin: Math.min(END_HOUR * 60, ev.eMin + (ev._postBuf || 0))
     })).sort((a, b) => a.sMin - b.sMin);
 
+    let freeMins = 0;
     let cursor = 7 * 60;
     const endDay = 22 * 60;
     const gapStops = [...bufferedIntervals, { sMin: endDay, eMin: endDay }];
@@ -2137,13 +2312,17 @@
           gapEl.style.height = heightPx + "px";
           const hrs = ((gEnd - gStart) / 60).toFixed(1).replace(/\.0$/, "");
           const defaultGapEnd = fromMins(Math.min(gEnd, gStart + 60));
-          gapEl.innerHTML = `<span>Open - ${hrs}h</span><span class="act">+ Fill (${fmt12(fromMins(gStart))})</span>`;
+          freeMins += gEnd - gStart;
+          gapEl.innerHTML = `<span>${hrs}h free</span><span class="act">+ Add</span>`;
           gapEl.onclick = () => openEventSheet(null, fromMins(gStart), defaultGapEnd);
           canvas.appendChild(gapEl);
         }
       }
       cursor = Math.max(cursor, iv.eMin);
     });
+
+    const freeLbl = containerEl.querySelector("#dayFreeTotal");
+    if (freeLbl) freeLbl.textContent = freeMins ? `${(freeMins / 60).toFixed(1).replace(/\.0$/, "")}h open · tap a gap to add` : "";
 
     laidOut.forEach(ev => {
       const cStart = Math.max(ev.sMin, START_HOUR * 60);
@@ -2156,12 +2335,15 @@
       const isCompact = heightPx < 36;
 
       const blk = document.createElement("div");
-      blk.className = `cal-block ${ev.cal}` + (ev.isSeq ? " seq-anchor" : "") + (isCompact ? " compact" : "");
+      blk.className = `cal-block ${ev.cal}` + (ev.isSeq ? " seq-anchor" : "") + (isCompact ? " compact" : "")
+        + (ev.syncState === "pending" ? " pending" : "") + (ev.syncState === "failed" ? " failed" : "");
+      const syncBadge = ev.syncState === "failed" ? ` <span class="sync-badge">Not saved</span>`
+        : ev.syncState === "pending" ? ` <span class="sync-badge">Syncing</span>` : "";
       blk.style.top = topPx + "px";
       blk.style.height = heightPx + "px";
       blk.style.left = `calc(${leftPct}% + 4px)`;
       blk.style.width = `calc(${widthPct}% - 8px)`;
-      blk.innerHTML = `<div class="b-title">${escHtml(ev.title)}</div><div class="b-time">${fmt12(ev.start)}${isCompact ? "" : " - " + fmt12(ev.end)}</div>`;
+      blk.innerHTML = `<div class="b-title">${escHtml(ev.title)}${syncBadge}</div><div class="b-time">${fmt12(ev.start)}${isCompact ? "" : " - " + fmt12(ev.end)}</div>`;
       blk.onclick = () => {
         if (ev.isSeq) {
           seqDrawerOpen = true;
@@ -2186,6 +2368,13 @@
     }
 
     const scroller = containerEl.querySelector("#calScroll");
+    if (!isInlineEmbed) {
+      attachSwipe(scroller, dir => {
+        state.selectedDate = addDaysStr(state.selectedDate, dir);
+        saveState();
+        renderAll();
+      });
+    }
     if (!isInlineEmbed && targetDate === todayStr) {
       const now = new Date();
       const focusHour = Math.max(START_HOUR, Math.min(END_HOUR - 4, now.getHours() - 1));
@@ -2195,11 +2384,29 @@
     }
   }
 
+  function mondayOf(ds) {
+    const dow = (parseDateStr(ds).getDay() + 6) % 7; // Mon = 0
+    return addDaysStr(ds, -dow);
+  }
+
+  function openDay(ds) {
+    state.selectedDate = ds;
+    state.calSubView = "day";
+    saveState();
+    renderAll();
+    window.scrollTo(0, 0);
+  }
+
+  // Fixed Mon-Sun week: tapping a day no longer shifts the strip under your finger
   function renderWeekStrip() {
     const box = $("weekStrip");
     box.replaceChildren();
-    for (let i = -1; i <= 5; i++) {
-      const ds = addDaysStr(state.selectedDate, i);
+    const mon = mondayOf(state.selectedDate);
+    const sun = addDaysStr(mon, 6);
+    const fmtShort = (ds) => parseDateStr(ds).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+    $("stripLabel").textContent = mon === mondayOf(todayStr) ? "This week" : `${fmtShort(mon)} - ${fmtShort(sun)}`;
+    for (let i = 0; i < 7; i++) {
+      const ds = addDaysStr(mon, i);
       const dt = parseDateStr(ds);
       const dow = dt.toLocaleDateString(undefined, { weekday: "short" });
       const btn = document.createElement("button");
@@ -2218,13 +2425,9 @@
 
   function renderWeekView() {
     const span = state.weekSpan;
-    const baseStart = addDaysStr(todayStr, state.weekOffset * span);
+    const baseStart = addDaysStr(mondayOf(todayStr), state.weekOffset * 7);
     const dates = [];
     for (let i = 0; i < span; i++) dates.push(addDaysStr(baseStart, i));
-
-    if (!dates.includes(state.selectedDate)) {
-      state.selectedDate = dates[0];
-    }
 
     const firstDt = parseDateStr(dates[0]);
     const lastDt = parseDateStr(dates[dates.length - 1]);
@@ -2258,11 +2461,7 @@
       const hdr = document.createElement("div");
       hdr.className = "wk-col-hdr" + (ds === todayStr ? " today" : "") + (isSel ? " selected" : "");
       hdr.innerHTML = `<div style="color:var(--muted);font-weight:700;">${dt.toLocaleDateString(undefined, { weekday: "short" })}</div><div class="wk-num" style="font-weight:700;margin-top:2px;">${dt.getDate()}</div>`;
-      hdr.onclick = () => {
-        state.selectedDate = ds;
-        saveState();
-        renderAll();
-      };
+      hdr.onclick = () => openDay(ds);
       head.appendChild(hdr);
 
       const dayEvs = state.events.filter(e => e.date === ds);
@@ -2279,11 +2478,7 @@
       const col = document.createElement("div");
       col.className = "wk-day-col" + (isSel ? " selected" : "");
       col.style.height = ((END_HOUR - START_HOUR) * WK_PX_PER_HOUR) + "px";
-      col.onclick = () => {
-        state.selectedDate = ds;
-        saveState();
-        renderAll();
-      };
+      col.onclick = () => openDay(ds);
 
       for (let h = START_HOUR; h < END_HOUR; h++) {
         const line = document.createElement("div");
@@ -2305,6 +2500,7 @@
         const lPct = ev._col * wPct;
         const blk = document.createElement("div");
         blk.className = `wk-ev ${ev.cal}`;
+        if (ev.syncState === "pending" || ev.syncState === "failed") blk.style.borderLeftStyle = "dashed";
         blk.style.top = (((cStart - START_HOUR * 60) / 60) * WK_PX_PER_HOUR) + "px";
         blk.style.height = Math.max(16, ((cEnd - cStart) / 60) * WK_PX_PER_HOUR - 1) + "px";
         blk.style.left = `calc(${lPct}% + 1px)`;
@@ -2322,7 +2518,6 @@
     });
 
     $("wkScroll").scrollTop = (7 - START_HOUR) * WK_PX_PER_HOUR;
-    mountDaySchedule($("weekInlineDayMount"), state.selectedDate, state.selectedDate === todayStr, true);
   }
 
   function renderMonthView() {
@@ -2331,7 +2526,7 @@
     const lastOfMonth = new Date(yr, mo, 0);
     $("monthTitleLabel").textContent = firstOfMonth.toLocaleDateString(undefined, { month: "long", year: "numeric" });
 
-    const startDow = firstOfMonth.getDay();
+    const startDow = (firstOfMonth.getDay() + 6) % 7; // Monday-first
     const totalCells = (startDow + lastOfMonth.getDate() > 35) ? 42 : 35;
     const gridStart = new Date(yr, mo - 1, 1 - startDow);
     const grid = $("monthGrid");
@@ -2379,15 +2574,9 @@
       }
 
       cell.appendChild(pills);
-      cell.onclick = () => {
-        state.selectedDate = ds;
-        saveState();
-        renderAll();
-      };
+      cell.onclick = () => openDay(ds);
       grid.appendChild(cell);
     }
-
-    mountDaySchedule($("monthInlineDayMount"), state.selectedDate, state.selectedDate === todayStr, true);
   }
 
   async function toggleTaskDone(t) {
@@ -2402,9 +2591,10 @@
       }
     }
     if (t.done && t.timerStart) stopTimer(t);
+    queueTaskStatus(t);
     saveState();
     renderAll();
-    if (t.gtaskId) await syncGoogleTaskCompletion(t);
+    if (pendingCount()) syncNow(true);
   }
 
   function toggleTaskDoneToday(t) {
@@ -2471,19 +2661,13 @@
     main.append(chk, body);
 
     if (!t.done) {
-      const todayBtn = document.createElement("button");
-      todayBtn.type = "button";
-      todayBtn.className = "today-chk-btn" + (t.doneToday ? " on" : "");
-      todayBtn.textContent = t.doneToday ? "Today ✓" : "Today";
-      todayBtn.onclick = (e) => { e.stopPropagation(); toggleTaskDoneToday(t); };
-
       const tm = document.createElement("button");
       tm.type = "button";
       tm.className = "timer-pill" + (t.timerStart ? " running" : "");
       tm.dataset.timerId = t.id;
       tm.textContent = t.timerStart ? `Stop ${fmtClock(liveMs(t))}` : (t.totalMs ? `Start (${fmtMs(t.totalMs)})` : "Start");
       tm.onclick = (e) => { e.stopPropagation(); toggleTaskTimer(t); };
-      main.append(todayBtn, tm);
+      main.append(tm);
     }
     row.appendChild(main);
 
@@ -2586,6 +2770,14 @@
       toast("Task deleted", true);
     };
 
+    if (!t.done) {
+      const hideBtn = document.createElement("button");
+      hideBtn.type = "button";
+      hideBtn.className = "reset-tm-btn";
+      hideBtn.textContent = t.doneToday ? "Bring back today" : "Done for today (back tomorrow)";
+      hideBtn.onclick = () => toggleTaskDoneToday(t);
+      ctrlsRow2.appendChild(hideBtn);
+    }
     ctrls.append(dueInp, catSel, seg, pinBtn);
     ctrlsRow2.append(repSel, delBtn);
     drawer.append(titleInp, notes, ctrls, ctrlsRow2);
@@ -2674,28 +2866,39 @@
     }
   }
 
-  function renderSettingsView() {
-    $("gcalClientIdInput").value = state.gcalClientId || "";
-    const statusPill = $("settingsAuthStatus");
-    const isLive = Boolean(gcalAccessToken && Date.now() < gcalTokenExpiry && gcalScopeVer === SCOPE_VER);
-    statusPill.textContent = isLive ? "Connected (2-Way)" : "Needs Authorization";
-    statusPill.classList.toggle("warn", !isLive);
-    $("settingsLastSync").textContent = state.lastSyncAt || "Not yet synced";
-    $("settingsCalCount").textContent = `${(state.calendarsMeta || []).length} calendars`;
-
-    const sel = $("schoolCalSelect");
+  function fillCalSelect(sel, currentId) {
     sel.replaceChildren();
-    const cals = (state.calendarsMeta && state.calendarsMeta.length)
-      ? state.calendarsMeta
-      : [{ id: "primary", summary: "Primary" }];
-    cals.forEach(c => {
+    const primaryOpt = document.createElement("option");
+    primaryOpt.value = "primary";
+    primaryOpt.textContent = "Primary";
+    sel.appendChild(primaryOpt);
+    (state.calendarsMeta || []).filter(c => c.writable && !c.primary).forEach(c => {
       const opt = document.createElement("option");
       opt.value = c.id;
       opt.textContent = c.summary;
-      if (c.id === state.schoolCalendarId) opt.selected = true;
       sel.appendChild(opt);
     });
+    sel.value = [...sel.options].some(o => o.value === currentId) ? currentId : "primary";
+  }
 
+  function renderSettingsView() {
+    if (document.activeElement !== $("backendUrlInput")) $("backendUrlInput").value = state.backendUrl || "";
+    if (document.activeElement !== $("backendKeyInput")) $("backendKeyInput").value = state.backendKey || "";
+    const statusPill = $("settingsAuthStatus");
+    let label = "Not connected", warn = true;
+    if (backendReady()) {
+      if (state.lastSyncError) label = state.lastSyncError === "Unauthorized" ? "Key rejected" : "Last sync failed";
+      else if (state.lastSyncAt) { label = "Connected"; warn = false; }
+      else label = "Not tested yet";
+    }
+    statusPill.textContent = label;
+    statusPill.classList.toggle("warn", warn);
+    $("settingsLastSync").textContent = state.lastSyncAt || "Not yet synced";
+    $("settingsPending").textContent = String(pendingCount());
+    $("settingsCalCount").textContent = `${(state.calendarsMeta || []).length} calendars`;
+    fillCalSelect($("schoolCalSelect"), state.schoolCalendarId);
+    fillCalSelect($("workCalSelect"), state.workCalendarId);
+    $("themeSelect").value = state.theme || "dark";
     $("autoRampToggle").checked = Boolean(state.autoRampSwitch);
     $("syncSeqGcalSettings").checked = Boolean(state.syncSeqToGcal);
   }
@@ -2827,8 +3030,29 @@
       c.classList.toggle("on", c.dataset.commute === selectedEvCommute);
     });
     $("evRepeatChips").style.display = ev ? "none" : "flex";
-    $("evSubmitBtn").textContent = ev ? "Update Google Calendar" : "Save to Google Calendar";
-    $("evDeleteBtn").style.display = ev ? "block" : "none";
+    const note = $("evNote");
+    const stored = ev ? state.events.find(x => x.id === ev.id) : null;
+    const readOnly = Boolean(stored && stored.readOnly);
+    note.className = "ev-note";
+    note.style.display = "none";
+    if (readOnly) {
+      const calName = ((state.calendarsMeta || []).find(c => c.id === stored.calendarId) || {}).summary || "this calendar";
+      note.textContent = `View only: "${calName}" is a subscribed calendar, so it can't be edited from here.`;
+      note.style.display = "block";
+    } else if (stored && stored.syncState === "failed") {
+      note.className = "ev-note warn";
+      note.textContent = `Google didn't accept this event (${stored.syncError || "error"}). Change the calendar or details and tap Save to retry.`;
+      note.style.display = "block";
+    } else if (stored && stored.syncState === "pending") {
+      note.textContent = "Waiting to sync - it will reach Google next time you're online.";
+      note.style.display = "block";
+    } else if (!ev && !backendReady()) {
+      note.textContent = "Not connected to Google yet - this will save on your phone and sync once you connect in Settings.";
+      note.style.display = "block";
+    }
+    $("evSubmitBtn").style.display = readOnly ? "none" : "block";
+    $("evSubmitBtn").textContent = ev ? (stored && stored.syncState === "failed" ? "Retry Save" : "Update") : "Save";
+    $("evDeleteBtn").style.display = ev && !readOnly ? "block" : "none";
     $("addSheet").classList.add("open");
   }
 
@@ -2863,6 +3087,20 @@
     };
   });
 
+  async function syncAndReport(localId, kind) {
+    if (!backendReady()) {
+      toast(`${kind} saved on this phone - connect Google in Settings to sync`);
+      return;
+    }
+    const r = await syncNow(true);
+    if (r.busy) { toast(`${kind} saved - syncing`); return; }
+    const ev = state.events.find(x => x.id === localId);
+    const stillQueued = state.outbox.some(o => o.localId === localId);
+    if (ev && ev.syncState === "failed") return; // syncNow already showed the rejection
+    if (!r.ok || stillQueued) toast(`${kind} saved on phone - will sync when online`);
+    else toast(`${kind} saved to Google`);
+  }
+
   $("formEvent").onsubmit = async (e) => {
     e.preventDefault();
     const title = $("evTitle").value.trim();
@@ -2872,61 +3110,51 @@
     const commuteMins = editingAllDay ? 0 : inferCommuteMins(title, location, selectedEvCommute);
     const start = editingAllDay ? "00:00" : ($("evStart").value || "15:00");
     let end = editingAllDay ? "23:59" : ($("evEnd").value || fromMins(toMins(start) + 60));
-    if (!editingAllDay && toEndMins(end) <= toMins(start)) {
+    if (!editingAllDay && end !== "00:00" && toMins(end) <= toMins(start)) {
       end = fromMins(toMins(start) + 60);
     }
     const cal = $("evCal").value;
+    let localId;
 
     if (editingEventId) {
       const target = state.events.find(x => x.id === editingEventId);
-      if (target) {
-        if (target.gcalId) state.eventCommuteOverrides[target.gcalId] = selectedEvCommute;
-        Object.assign(target, { date: targetDate, title, location, commuteMins, commuteMode: selectedEvCommute, allDay: editingAllDay, start, end, cal });
-        const ok = await pushEventToGoogle(target, false);
-        saveState(ok || !gcalAccessToken ? "Updated event" : "Saved locally (GCal read-only or offline)");
-      }
+      if (!target) return;
+      if (target.readOnly) { toast("That calendar is view-only"); return; }
+      if (target.gcalId) state.eventCommuteOverrides[target.gcalId] = selectedEvCommute;
+      Object.assign(target, { date: targetDate, title, location, commuteMins, commuteMode: selectedEvCommute, allDay: editingAllDay, start, end, cal });
+      if (target.gcalId) queueEventPatch(target);
+      else queueEventInsert(target); // never reached Google (pending or failed): try again
+      localId = target.id;
     } else {
       const newEv = { id: "e_" + Date.now(), date: targetDate, title, location, commuteMins, commuteMode: selectedEvCommute, allDay: editingAllDay, start, end, cal, repeat: selectedEvRepeat };
       state.events.push(newEv);
-      const ok = await pushEventToGoogle(newEv, true);
-      if (newEv.gcalId) state.eventCommuteOverrides[newEv.gcalId] = selectedEvCommute;
-      if (ok && selectedEvRepeat !== "none") {
-        await pullLiveGoogleEvents(true);
-      } else if (selectedEvRepeat !== "none") {
-        for (let d = 1; d <= 28; d++) {
-          const ds = addDaysStr(targetDate, d);
-          const dow = parseDateStr(ds).getDay();
-          const match = (selectedEvRepeat === "DAILY")
-            || (selectedEvRepeat === "WEEKLY" && d % 7 === 0)
-            || (selectedEvRepeat === "MWF" && [1, 3, 5].includes(dow))
-            || (selectedEvRepeat === "TTH" && [2, 4].includes(dow));
-          if (match) {
-            state.events.push({ id: "e_" + Date.now() + "_" + d, date: ds, title, location, commuteMins, commuteMode: selectedEvCommute, allDay: editingAllDay, start, end, cal, repeat: selectedEvRepeat });
-          }
-        }
-      }
-      saveState(ok ? "Saved to Google Calendar" : (gcalAccessToken ? "Saved locally (sync failed)" : "Event added"));
+      queueEventInsert(newEv);
+      localId = newEv.id;
     }
     state.selectedDate = targetDate;
+    saveState();
     $("addSheet").classList.remove("open");
     renderAll();
+    await syncAndReport(localId, editingEventId ? "Change" : "Event");
   };
 
   $("evDeleteBtn").onclick = async () => {
     if (!editingEventId) return;
     const target = state.events.find(x => x.id === editingEventId);
-    captureUndoSnapshot("Deleted event");
-    let ok = true;
-    if (target && target.gcalId) {
-      const targetCal = target.calendarId || "primary";
-      const res = await gcalApiRequest("DELETE", `/calendars/${encodeURIComponent(targetCal)}/events/${encodeURIComponent(target.gcalId)}`);
-      ok = res.ok;
-    }
-    state.events = state.events.filter(x => x.id !== editingEventId);
+    if (!target) return;
+    if (target.readOnly) { toast("That calendar is view-only"); return; }
+    queueEventDelete(target);
+    // Remove every day of a multi-day event
+    state.events = state.events.filter(x => x.id !== target.id && !(target.gcalId && x.gcalId === target.gcalId));
     saveState();
     $("addSheet").classList.remove("open");
     renderAll();
-    toast(ok ? "Event deleted" : "Removed locally (calendar is read-only)", true);
+    if (pendingCount()) {
+      const r = await syncNow(true);
+      toast(r.ok && !state.outbox.some(o => o.localId === target.id) ? "Event deleted" : "Deleted here - Google will update when online");
+    } else {
+      toast("Event deleted");
+    }
   };
 
   document.querySelectorAll("#tkDateChips .qchip").forEach(c => {
@@ -2970,66 +3198,75 @@
       totalMs: 0
     };
     state.tasks.push(newTask);
-    if (gcalAccessToken && selectedTkRepeat === "none") {
-      const listId = state.defaultTaskListId || "@default";
-      const gPayload = { title };
-      if (dueVal) gPayload.due = `${dueVal}T00:00:00.000Z`;
-      const res = await gtasksApiRequest("POST", `/lists/${encodeURIComponent(listId)}/tasks`, gPayload);
-      if (res.ok && res.data && res.data.id) {
-        newTask.gtaskId = res.data.id;
-        newTask.gtaskListId = listId;
-      }
-    }
+    if (selectedTkRepeat === "none") queueTaskInsert(newTask);
     saveState();
     $("addSheet").classList.remove("open");
     renderAll();
-    toast(newTask.gtaskId ? "Added to Google Tasks" : "Task added");
+    if (backendReady() && selectedTkRepeat === "none") {
+      const r = await syncNow(true);
+      toast(r.ok && newTask.gtaskId ? "Added to Google Tasks" : "Task added - will sync to Google Tasks");
+    } else {
+      toast("Task added");
+    }
   };
 
   // Top-right Sync button + Settings controls
   $("syncBtn").onclick = () => {
-    if (gcalAccessToken && Date.now() < gcalTokenExpiry && gcalScopeVer === SCOPE_VER) {
-      pullLiveGoogleEvents(false);
+    if (!backendReady()) {
+      switchTab("Settings");
+      toast("Paste your Apps Script URL and key below");
       return;
     }
-    if (state.gcalClientId && trySilentTokenRefresh(() => pullLiveGoogleEvents(false))) {
-      updateSyncPillUi(true);
-      return;
-    }
-    switchTab("Settings");
-    toast("Tap Authorize / Reconnect below");
+    syncNow(false);
   };
 
-  $("connectGcalBtn").onclick = () => {
-    const cid = $("gcalClientIdInput").value.trim();
-    state.gcalClientId = cid;
+  $("saveBackendBtn").onclick = async () => {
+    const url = $("backendUrlInput").value.trim();
+    const key = $("backendKeyInput").value.trim();
+    if (!/^https:\/\/script\.google\.com\/.+\/exec$/.test(url)) {
+      toast("URL should start with https://script.google.com and end in /exec");
+      return;
+    }
+    if (!key) { toast("Paste the key from the setup log"); return; }
+    state.backendUrl = url;
+    state.backendKey = key;
     saveState();
-    if (!cid) {
-      toast("Enter a Google OAuth Client ID first");
+    $("saveBackendBtn").textContent = "Testing...";
+    const ping = await callBackend("ping");
+    $("saveBackendBtn").textContent = "Save & Test";
+    if (!ping.ok) {
+      state.lastSyncError = ping.error || "Connection failed";
+      saveState();
+      renderSettingsView();
+      toast(ping.error === "Unauthorized" ? "Key doesn't match - copy it again from the log" : ping.error || "Connection failed");
       return;
     }
-    const tc = ensureTokenClient(
-      () => pullLiveGoogleEvents(false),
-      () => toast("Authorization canceled or blocked")
-    );
-    if (tc) {
-      tc.requestAccessToken({ prompt: "consent" });
-    } else {
-      toast("Google Identity script unavailable offline");
-    }
+    state.lastSyncError = "";
+    toast(`Connected as ${ping.email || "your account"}`);
+    await syncNow(false);
+    renderSettingsView();
   };
 
-  $("forceSyncSettingsBtn").onclick = () => {
-    if (gcalAccessToken && Date.now() < gcalTokenExpiry && gcalScopeVer === SCOPE_VER) {
-      pullLiveGoogleEvents(false);
-    } else {
-      $("connectGcalBtn").click();
-    }
-  };
+  $("forceSyncSettingsBtn").onclick = () => syncNow(false);
 
   $("schoolCalSelect").onchange = (e) => {
     state.schoolCalendarId = e.target.value;
-    saveState("Updated school calendar");
+    saveState("New School events will go here");
+  };
+  function applyTheme() {
+    const t = state.theme || "dark";
+    document.documentElement.dataset.theme = t;
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.content = getComputedStyle(document.documentElement).getPropertyValue("--bg").trim() || "#131413";
+  }
+  $("themeSelect").onchange = (e) => {
+    state.theme = e.target.value;
+    saveState();
+    applyTheme();
+  };
+  $("workCalSelect").onchange = (e) => {
+    state.workCalendarId = e.target.value;
+    saveState("New Work events will go here");
   };
   $("autoRampToggle").onchange = (e) => {
     state.autoRampSwitch = e.target.checked;
@@ -3043,7 +3280,7 @@
   $("restoreDismissedBtn").onclick = () => {
     state.dismissedAutoIds = [];
     saveState("Restored dismissed items");
-    if (gcalAccessToken) pullLiveGoogleEvents(false);
+    if (backendReady()) syncNow(false);
   };
 
   $("exportJsonBtn").onclick = () => {
@@ -3063,6 +3300,7 @@
       try {
         const imported = JSON.parse(reader.result);
         state = Object.assign({}, defaultState, imported);
+        if (!Array.isArray(state.outbox)) state.outbox = [];
         saveState("Backup restored");
         renderAll();
       } catch (err) {
@@ -3096,6 +3334,8 @@
     document.querySelectorAll("#calViewSeg button").forEach(b => b.classList.toggle("on", b.dataset.cview === state.calSubView));
     document.querySelectorAll("#weekSpanSeg button").forEach(b => b.classList.toggle("on", Number(b.dataset.wspan) === state.weekSpan));
 
+    const atToday = state.selectedDate === todayStr && state.weekOffset === 0 && state.monthCursor === todayStr.slice(0, 7);
+    $("jumpTodayBtn").style.visibility = atToday ? "hidden" : "visible";
     $("subDay").style.display = state.calSubView === "day" ? "block" : "none";
     $("subWeek").style.display = state.calSubView === "week" ? "block" : "none";
     $("subMonth").style.display = state.calSubView === "month" ? "block" : "none";
@@ -3114,13 +3354,19 @@
   }
 
   function autoSyncIfPossible() {
-    if (!state.gcalClientId) return;
-    if (gcalAccessToken && Date.now() < gcalTokenExpiry && gcalScopeVer === SCOPE_VER) {
-      pullLiveGoogleEvents(true);
-    } else {
-      trySilentTokenRefresh(() => pullLiveGoogleEvents(true));
-    }
+    if (backendReady()) syncNow(true);
   }
+
+  // Week strip arrows + swipe
+  function shiftWeek(dir) {
+    state.selectedDate = addDaysStr(state.selectedDate, dir * 7);
+    saveState();
+    renderAll();
+  }
+  $("prevStripBtn").onclick = () => shiftWeek(-1);
+  $("nextStripBtn").onclick = () => shiftWeek(1);
+  attachSwipe($("weekStrip"), shiftWeek);
+  window.addEventListener("online", autoSyncIfPossible);
 
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden) {
@@ -3129,7 +3375,7 @@
     }
   });
 
-  // 1-minute live clock tick for the red current-time line + 45-minute background sync
+  // 1-minute live clock tick for the red current-time line + 15-minute background sync
   let minuteTicks = 0;
   setInterval(() => {
     minuteTicks++;
@@ -3142,11 +3388,12 @@
         nowLine.style.top = ((nowMins - START_HOUR * 60) / 60) * PX_PER_HOUR + "px";
       }
     }
-    if (minuteTicks % 45 === 0 && !document.hidden) {
+    if (minuteTicks % 15 === 0 && !document.hidden) {
       autoSyncIfPossible();
     }
   }, 60000);
 
+  applyTheme();
   renderAll();
   window.addEventListener("load", () => {
     setTimeout(autoSyncIfPossible, 400);
