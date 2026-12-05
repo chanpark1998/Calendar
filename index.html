@@ -183,7 +183,10 @@
     border-bottom: 1px solid var(--line); font-size: 14px;
   }
   .seq-step-item:last-of-type { border-bottom: 0; }
-  .seq-step-item.done .step-txt { text-decoration: line-through; color: var(--muted); }
+  .seq-step-item.done .step-txt { color: var(--muted); }
+  .seq-step-item.done .step-txt .st-name { text-decoration: line-through; }
+  .step-txt .st-dur { font-weight: 700; color: var(--sage); font-variant-numeric: tabular-nums; }
+  .step-txt .st-dur.est { font-weight: 500; color: var(--muted); }
   .mini-chk {
     width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--line);
     background: transparent; flex: none; cursor: pointer;
@@ -582,7 +585,7 @@
     border-radius: 9px; width: 36px; height: 30px; font-size: 18px; line-height: 1; cursor: pointer;
   }
   .seq-mini-top { display: flex; align-items: center; gap: 6px; margin-bottom: 3px; flex-wrap: wrap; }
-  .seq-ramp-name { font-size: 11px; color: var(--muted); font-weight: 600; }
+  .seq-ramp-name { font-size: 11px; color: var(--muted); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
   .seq-card .step-title { font-size: 15px; }
   .seq-ctrl-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
   .cal-block.pending { border-style: dashed; opacity: 0.8; }
@@ -598,6 +601,27 @@
     width: 100%; font-size: 15px; padding: 10px 12px; border: 1px solid var(--line);
     border-radius: 11px; background: var(--bg); color: var(--ink); margin-bottom: 10px;
   }
+  .rule-lbl { display: block; font-size: 13px; font-weight: 700; margin: 10px 0 4px; }
+  .rule-lbl span { display: block; font-size: 11px; font-weight: 500; color: var(--muted); margin-top: 1px; }
+  .settings-card textarea.rule-box {
+    width: 100%; font: 13px/1.45 ui-monospace, Menlo, monospace; padding: 8px 10px; border: 1px solid var(--line);
+    border-radius: 10px; background: var(--bg); color: var(--ink); resize: vertical;
+  }
+  .settings-card input.rule-box { font: 13px ui-monospace, Menlo, monospace; margin-bottom: 0; }
+  .app-version { text-align: center; font-size: 11px; color: var(--muted); margin: 4px 0 8px; }
+  .qa-row { display: flex; gap: 8px; }
+  .qa-row input {
+    flex: 1; min-width: 0; font-size: 16px; padding: 11px 12px; border: 1px solid var(--sage);
+    border-radius: 12px; background: var(--bg); color: var(--ink);
+  }
+  .qa-row button {
+    border: 0; background: var(--sage); color: var(--on-sage); font-size: 15px; font-weight: 700;
+    padding: 0 16px; border-radius: 12px; cursor: pointer;
+  }
+  .qa-preview { font-size: 12px; color: var(--muted); margin: 6px 2px 0; min-height: 16px; }
+  .qa-preview b { color: var(--ink); }
+  .qa-or { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; text-align: center; margin: 12px 0 8px; }
+  .chip-lbl { font-size: 12px; font-weight: 700; color: var(--muted); align-self: center; margin-right: 2px; }
   .hint-line { font-size: 11px; color: var(--muted); text-align: center; margin: -4px 0 10px; }
 </style>
 </head>
@@ -736,6 +760,17 @@
         </select>
       </div>
       <div class="status-row">
+        <span>Default alert for new events</span>
+        <select id="defaultAlertSelect" style="width:auto; max-width:200px; margin-bottom:0; padding:5px 8px; font-size:13px;">
+          <option value="default">Calendar default</option>
+          <option value="none">None</option>
+          <option value="10">10 min before</option>
+          <option value="30">30 min before</option>
+          <option value="60">1 hour before</option>
+          <option value="1440">1 day before</option>
+        </select>
+      </div>
+      <div class="status-row">
         <span>Appearance</span>
         <select id="themeSelect" style="width:auto; max-width:200px; margin-bottom:0; padding:5px 8px; font-size:13px;">
           <option value="dark">Dark</option>
@@ -759,6 +794,28 @@
       </div>
     </div>
 
+    <div class="settings-card" id="rulesCard">
+      <h3>Rules (update each semester)</h3>
+      <p>How the app reads your calendar. One rule per line; matching is by whole word, so “work” won’t match “homework”. Changes apply on the next sync.</p>
+      <label class="rule-lbl">Routine auto-pick <span>Ramp name = keywords, a date range (2026-12-24..2026-12-31), or * for default. First match wins. Add (no gym) to skip gym.</span></label>
+      <textarea class="rule-box" data-rule="rampTriggers" rows="6"></textarea>
+      <label class="rule-lbl">Gym rest days <span>Comma list, e.g. Fri, Sun</span></label>
+      <input type="text" class="rule-box" data-rule="gymRestDays">
+      <label class="rule-lbl">Drive time <span>Minutes = keywords in the title or location</span></label>
+      <textarea class="rule-box" data-rule="commute" rows="6"></textarea>
+      <label class="rule-lbl">Due a day early <span>word + word = days earlier (all words must appear)</span></label>
+      <textarea class="rule-box" data-rule="dueEarly" rows="2"></textarea>
+      <label class="rule-lbl">Prep tasks <span>meeting keyword = task title, created before the next one</span></label>
+      <textarea class="rule-box" data-rule="prepTasks" rows="2"></textarea>
+      <label class="rule-lbl">School calendars <span>Calendar-name keywords</span></label>
+      <input type="text" class="rule-box" data-rule="schoolCals">
+      <label class="rule-lbl">All-day events that become tasks <span>Keywords</span></label>
+      <input type="text" class="rule-box" data-rule="deadlineWords">
+      <label class="rule-lbl">Never make tasks from <span>Keywords</span></label>
+      <input type="text" class="rule-box" data-rule="ignoreWords">
+      <button type="button" class="secondary-btn" id="resetRulesBtn" style="font-size:13px;">Reset rules to defaults</button>
+    </div>
+
     <div class="settings-card">
       <h3>Data Backup & Reset</h3>
       <p>Export a local JSON snapshot of your ramps, custom tasks, commute overrides, and logged timers.</p>
@@ -769,6 +826,7 @@
       <button type="button" class="secondary-btn" id="restoreDismissedBtn" style="font-size:13px; color:var(--muted);">Restore Dismissed Calendar Tasks</button>
       <input type="file" id="importFileInput" accept="application/json" style="display:none;">
     </div>
+    <div class="app-version">Today app v2.4 · Dec 5, 2026</div>
   </section>
 </main>
 
@@ -862,6 +920,14 @@
 <div class="sheet-backdrop" id="addSheet">
   <div class="sheet">
     <div class="sheet-handle"></div>
+    <div id="quickAddBox">
+      <div class="qa-row">
+        <input type="text" id="qaInput" placeholder="dinner fri 7pm @plano 2h" autocomplete="off" enterkeyhint="done">
+        <button type="button" id="qaSaveBtn">Add</button>
+      </div>
+      <div class="qa-preview" id="qaPreview">Type it like you'd say it. A time makes an event; no time makes a task.</div>
+      <div class="qa-or">or fill in details</div>
+    </div>
     <div class="sheet-tabs" id="sheetModeTabs">
       <button type="button" data-mode="event" class="on">Calendar Event</button>
       <button type="button" data-mode="task">Task</button>
@@ -893,6 +959,13 @@
         <span class="time-pair-sep">to</span>
         <input type="time" id="evEnd" value="16:00" aria-label="End time">
       </div>
+      <div class="chip-row" id="evNudgeChips">
+        <span class="chip-lbl">Move</span>
+        <button type="button" class="qchip" data-nudge="-1440">−1 day</button>
+        <button type="button" class="qchip" data-nudge="-15">−15m</button>
+        <button type="button" class="qchip" data-nudge="15">+15m</button>
+        <button type="button" class="qchip" data-nudge="1440">+1 day</button>
+      </div>
       <div class="chip-row" id="evDurChips">
         <button type="button" class="qchip" data-mins="30">+30m</button>
         <button type="button" class="qchip on" data-mins="60">+1h</button>
@@ -906,6 +979,15 @@
         <button type="button" class="qchip" data-rep="WEEKLY">Weekly</button>
         <button type="button" class="qchip" data-rep="MWF">Mon/Wed/Fri</button>
         <button type="button" class="qchip" data-rep="TTH">Tue/Thu</button>
+      </div>
+      <div class="chip-row" id="evAlertChips">
+        <span class="chip-lbl">Alert</span>
+        <button type="button" class="qchip" data-alert="default">Default</button>
+        <button type="button" class="qchip" data-alert="none">None</button>
+        <button type="button" class="qchip" data-alert="10">10m</button>
+        <button type="button" class="qchip" data-alert="30">30m</button>
+        <button type="button" class="qchip" data-alert="60">1h</button>
+        <button type="button" class="qchip" data-alert="1440">1 day</button>
       </div>
       <div style="display:flex; gap:8px;">
         <button type="submit" class="primary-submit" id="evSubmitBtn">Save to Google Calendar</button>
@@ -1058,6 +1140,11 @@
     includeGym: true,
     autoRampSwitch: true,
     theme: "dark",
+    rampLog: [],
+    rules: null,
+    defaultReminder: "default",
+    rampAutoPreset: "",
+    rampAutoReason: "",
     syncSeqToGcal: true,
     backendUrl: "",
     backendKey: "",
@@ -1103,27 +1190,88 @@
       return Number(commuteOverride) || 0;
     }
     const combined = `${title} ${location}`.toLowerCase();
-    if (/home|bunk|virtual|zoom|online/.test(combined)) return 0;
-    if (/campus|utd|ut dallas|work|shift|konyar|class/.test(combined)) return 40;
-    if (/church|leader|lifegroup|dinner|coffee|boba|pickleball|padel/.test(combined)) return 25;
+    for (const { left, right } of parseRuleLines(rules().commute)) {
+      const mins = Number(left);
+      if (Number.isNaN(mins)) continue;
+      if (splitList(right).some(w => hasWord(combined, w))) return mins;
+    }
     if (location && location.trim().length > 0) return 25;
     return 0;
   }
 
+  // ---------- Editable rules (Settings → Rules) ----------
+  const DEFAULT_RULES = {
+    rampTriggers: "Seoul Travel = 2026-12-24..2026-12-31 (no gym)\nWork Shift = work, shift (no gym)\nSchool Day = class, meeting with konyar\nWinter Break = *",
+    gymRestDays: "Fri, Sun",
+    commute: "0 = home, bunk, virtual, zoom, online\n40 = campus, utd, ut dallas, work, shift, konyar, class\n25 = church, leader, lifegroup, dinner, coffee, boba, pickleball, padel",
+    dueEarly: "sysm 6305 + reading = 1\nsysm 6305 + quiz = 1",
+    prepTasks: "meeting with konyar = Konyar research prep",
+    schoolCals: "fall, school, utd, class",
+    deadlineWords: "due, quiz, exam, project, reading, hw, homework, medicine, 401k, rollover",
+    ignoreWords: "prepare for lifegroup"
+  };
+  function rules() { return Object.assign({}, DEFAULT_RULES, state.rules || {}); }
+  function splitList(str) {
+    return String(str || "").split(",").map(x => x.trim().toLowerCase()).filter(Boolean);
+  }
+  function parseRuleLines(text) {
+    return String(text || "").split("\n").map(l => l.trim()).filter(l => l && !l.startsWith("#")).map(l => {
+      const i = l.lastIndexOf("=");
+      return i < 0 ? null : { left: l.slice(0, i).trim(), right: l.slice(i + 1).trim() };
+    }).filter(Boolean);
+  }
+  // Whole-word match ("work" matches "Work" and "works", not "homework"); spaces optional inside phrases
+  function hasWord(text, phrase) {
+    const p = String(phrase || "").trim().toLowerCase();
+    if (!p) return false;
+    const body = p.split(/\s+/).map(w => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("\\s*");
+    return new RegExp(`(^|[^a-z0-9])${body}(?:e?s)?($|[^a-z0-9])`, "i").test(String(text || ""));
+  }
+  function presetKeyByName(name) {
+    const n = String(name || "").trim().toLowerCase();
+    return Object.keys(state.presets).find(k => k === n || (state.presets[k].name || "").toLowerCase() === n) || null;
+  }
+  function dueShiftDays(title) {
+    for (const { left, right } of parseRuleLines(rules().dueEarly)) {
+      const parts = left.split("+").map(x => x.trim()).filter(Boolean);
+      if (parts.length && parts.every(pt => hasWord(title, pt))) return Number(right) || 0;
+    }
+    return 0;
+  }
+  function isSchoolCalName(summary) {
+    const s = String(summary || "").toLowerCase();
+    return splitList(rules().schoolCals).some(w => s.includes(w));
+  }
+  function isDeadlineTitle(title) {
+    const R = rules();
+    if (splitList(R.ignoreWords).some(w => hasWord(title, w))) return false;
+    return splitList(R.deadlineWords).some(w => hasWord(title, w));
+  }
+
   function autoSelectRampForDate(ds) {
-    const dow = parseDateStr(ds).getDay();
-    const defaultGym = (dow !== 0 && dow !== 5);
-    if (ds >= "2026-12-24" && ds <= "2026-12-31") {
-      return { preset: "travel", gym: false };
-    }
+    const R = rules();
+    const dows = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
+    const restDays = splitList(R.gymRestDays).map(d => d.slice(0, 3));
+    const defaultGym = !restDays.includes(dows[parseDateStr(ds).getDay()]);
     const dayEvs = (state.events || []).filter(e => e.date === ds);
-    if (dayEvs.some(e => /work/i.test(e.title))) {
-      return { preset: "work", gym: false };
+    for (const { left, right } of parseRuleLines(R.rampTriggers)) {
+      const key = presetKeyByName(left);
+      if (!key) continue;
+      const noGym = /\(no gym\)/i.test(right);
+      const body = right.replace(/\(no gym\)/i, "").trim();
+      const gym = noGym ? false : defaultGym;
+      const range = body.match(/^(\d{4}-\d{2}-\d{2})\s*\.\.\s*(\d{4}-\d{2}-\d{2})$/);
+      if (range) {
+        if (ds >= range[1] && ds <= range[2]) return { preset: key, gym, reason: "date range" };
+        continue;
+      }
+      if (body === "*") return { preset: key, gym, reason: "default" };
+      const words = splitList(body);
+      const hit = dayEvs.find(e => words.some(w => hasWord(e.title, w)));
+      if (hit) return { preset: key, gym, reason: `“${hit.title}”` };
     }
-    if (dayEvs.some(e => /class|meeting with konyar/i.test(e.title))) {
-      return { preset: "school", gym: defaultGym };
-    }
-    return { preset: "break", gym: defaultGym };
+    const fallback = state.presets.break ? "break" : Object.keys(state.presets)[0];
+    return { preset: fallback, gym: defaultGym, reason: "default" };
   }
 
   function applyAutoRampIfNeeded(force = false) {
@@ -1134,6 +1282,8 @@
       state.activePreset = rec.preset;
       state.includeGym = rec.gym;
       state.lastRampAutoDate = todayStr;
+      state.rampAutoPreset = rec.preset;
+      state.rampAutoReason = rec.reason;
     }
   }
 
@@ -1215,6 +1365,10 @@
       r.start = { dateTime: `${ev.date}T${ev.start}:00`, timeZone: tz };
       r.end = { dateTime: `${endDate}T${ev.end}:00`, timeZone: tz };
     }
+    const rem = String(ev.reminder || "default");
+    if (rem === "default") r.reminders = { useDefault: true };
+    else if (rem === "none") r.reminders = { useDefault: false, overrides: [] };
+    else r.reminders = { useDefault: false, overrides: [{ method: "popup", minutes: Number(rem) }] };
     return r;
   }
 
@@ -1330,6 +1484,7 @@
         merged.events = (merged.events || []).filter(e => !["e0", "e1", "e2", "e3", "e4"].includes(e.id));
         // v2 migration: queue any old local-only events so they finally reach Google
         if (!Array.isArray(merged.outbox)) merged.outbox = [];
+        if (!Array.isArray(merged.rampLog)) merged.rampLog = [];
         delete merged.gcalClientId;
         merged.events = merged.events.filter(e => !/^e_\d+_\d+$/.test(e.id)); // old offline repeat copies
         merged.events.forEach(e => {
@@ -1357,8 +1512,9 @@
     const current = localDateStr();
     todayStr = current;
     if (state.lastActiveDate !== current) {
-      Object.values(state.presets).forEach(p => {
-        p.steps.forEach(s => { s.done = false; });
+      Object.entries(state.presets).forEach(([key, p]) => {
+        logRoutineDay(key, p, state.lastActiveDate);
+        resetRoutine(p);
       });
       (state.tasks || []).forEach(t => {
         t.doneToday = false;
@@ -1375,7 +1531,9 @@
       state.lastActiveDate = current;
       state.selectedDate = current;
       saveState();
+      return true;
     }
+    return false;
   }
 
   function toast(msg, withUndo = false) {
@@ -1384,7 +1542,13 @@
     const span = document.createElement("span");
     span.textContent = msg;
     t.appendChild(span);
-    if (withUndo && undoSnapshot) {
+    if (typeof withUndo === "function") {
+      const uBtn = document.createElement("button");
+      uBtn.type = "button";
+      uBtn.textContent = "Undo";
+      uBtn.onclick = () => { t.style.display = "none"; withUndo(); };
+      t.appendChild(uBtn);
+    } else if (withUndo && undoSnapshot) {
       const uBtn = document.createElement("button");
       uBtn.type = "button";
       uBtn.textContent = "Undo";
@@ -1400,7 +1564,7 @@
     }
     t.style.display = "block";
     clearTimeout(t._tm);
-    t._tm = setTimeout(() => { t.style.display = "none"; }, withUndo ? 4500 : 2300);
+    t._tm = setTimeout(() => { t.style.display = "none"; }, withUndo ? 5000 : 2300);
   }
 
   function updateSyncPillUi(isBusy = false) {
@@ -1484,7 +1648,7 @@
     // Only ever write to calendars you own or can edit
     const writable = calendars.filter(c => c.writable);
     if (state.schoolCalendarId !== "primary" && !writable.some(c => c.id === state.schoolCalendarId)) {
-      const auto = writable.find(c => !c.primary && /fall|school|utd|class/i.test(c.summary || ""));
+      const auto = writable.find(c => !c.primary && isSchoolCalName(c.summary));
       state.schoolCalendarId = auto ? auto.id : "primary";
     }
     if (state.workCalendarId !== "primary" && !writable.some(c => c.id === state.workCalendarId)) {
@@ -1497,7 +1661,7 @@
 
     for (const cal of calendars) {
       const sumLower = (cal.summary || "").toLowerCase();
-      const calType = (cal.id === state.schoolCalendarId || /fall|school|utd|class/.test(sumLower))
+      const calType = (cal.id === state.schoolCalendarId || isSchoolCalName(sumLower))
         ? "school"
         : (sumLower.includes("work") ? "work" : "personal");
 
@@ -1520,7 +1684,7 @@
               id: curDs === startDs ? item.id : `${item.id}_${curDs}`,
               gcalId: item.id,
               calendarId: cal.id,
-              accessRole: cal.accessRole || "reader", readOnly: !cal.writable,
+              accessRole: cal.accessRole || "reader", readOnly: !cal.writable, reminder: mapReminders(item.reminders),
               date: curDs,
               title,
               location,
@@ -1545,7 +1709,7 @@
             id: item.id,
             gcalId: item.id,
             calendarId: cal.id,
-            accessRole: cal.accessRole || "reader", readOnly: !cal.writable,
+            accessRole: cal.accessRole || "reader", readOnly: !cal.writable, reminder: mapReminders(item.reminders),
             date,
             title,
             location,
@@ -1576,8 +1740,9 @@
             if (m && m[1]) {
               const cleanTitle = m[1].trim();
               let resolvedDue = extractEmbeddedDate(cleanTitle, primaryDate);
-              if (/sysm\s*6305/i.test(cleanTitle) && /reading|quiz/i.test(cleanTitle) && resolvedDue !== primaryDate) {
-                resolvedDue = addDaysStr(resolvedDue, -1);
+              const shiftDays = dueShiftDays(cleanTitle);
+              if (shiftDays && resolvedDue !== primaryDate) {
+                resolvedDue = addDaysStr(resolvedDue, -shiftDays);
               }
               const autoId = `auto_top3_${resolvedDue}_${cleanTitle.toLowerCase().replace(/[^a-z0-9]+/g, "_")}`;
               if (state.dismissedAutoIds.includes(autoId)) return;
@@ -1604,11 +1769,10 @@
         }
 
         const isDeadline = isAllDay && primaryDate >= todayStr && !title.includes("Top 3") && (
-          evCalType === "school" || /due|quiz|exam|project|reading|hw|medicine|401k|rollover/i.test(title)
+          (evCalType === "school" && !splitList(rules().ignoreWords).some(w => hasWord(title, w))) || isDeadlineTitle(title)
         );
-        if (isDeadline && !/prepare for lifegroup/i.test(title)) {
-          const isSysmReading = /sysm\s*6305/i.test(title) && /reading|quiz/i.test(title);
-          const effectiveDue = isSysmReading ? addDaysStr(primaryDate, -1) : primaryDate;
+        if (isDeadline) {
+          const effectiveDue = addDaysStr(primaryDate, -dueShiftDays(title));
           const autoId = `auto_ev_${item.id}`;
           if (state.dismissedAutoIds.includes(autoId)) return;
           const isDone = state.completedAutoIds.includes(autoId);
@@ -1662,35 +1826,35 @@
       });
     }
 
-    const nextKonyar = allMappedEvents
-      .filter(e => /meeting with konyar/i.test(e.title) && e.date >= todayStr)
-      .sort((a, b) => a.date.localeCompare(b.date))[0];
-    if (nextKonyar) {
-      const kDt = parseDateStr(nextKonyar.date);
-      const label = kDt.toLocaleDateString(undefined, { month: "numeric", day: "numeric" });
-      const kTitle = `Konyar research prep (${label} meeting)`;
-      const autoId = `auto_konyar_${nextKonyar.date}`;
-      if (!state.dismissedAutoIds.includes(autoId)) {
-        const isDone = state.completedAutoIds.includes(autoId);
-        if (!autoTasks.some(t => /konyar research/i.test(t.title))) {
-          autoTasks.push({
-            id: autoId,
-            isAuto: true,
-            title: kTitle,
-            due: nextKonyar.date,
-            size: "L",
-            category: "school",
-            notes: `Auto-generated weekly prep for ${nextKonyar.date} at ${fmt12(nextKonyar.start)}`,
-            done: isDone,
-            doneToday: false,
-            doneAt: isDone ? new Date().toISOString() : "",
-            created: new Date().toISOString(),
-            timerStart: null,
-            totalMs: 0
-          });
-        }
-      }
-    }
+    // Prep tasks before recurring meetings (Settings → Rules → Prep tasks)
+    parseRuleLines(rules().prepTasks).forEach(({ left, right }) => {
+      if (!left || !right) return;
+      const nextEv = allMappedEvents
+        .filter(e => hasWord(e.title, left) && e.date >= todayStr)
+        .sort((a, b) => a.date.localeCompare(b.date))[0];
+      if (!nextEv) return;
+      const label = parseDateStr(nextEv.date).toLocaleDateString(undefined, { month: "numeric", day: "numeric" });
+      const slug = right.toLowerCase().replace(/[^a-z0-9]+/g, "_");
+      const autoId = `auto_prep_${slug}_${nextEv.date}`;
+      if (state.dismissedAutoIds.includes(autoId)) return;
+      if (autoTasks.some(t => t.title.toLowerCase().includes(right.toLowerCase()))) return;
+      const isDone = state.completedAutoIds.includes(autoId);
+      autoTasks.push({
+        id: autoId,
+        isAuto: true,
+        title: `${right} (${label})`,
+        due: nextEv.date,
+        size: "L",
+        category: "school",
+        notes: `Auto prep for "${nextEv.title}" on ${nextEv.date}${nextEv.allDay ? "" : " at " + fmt12(nextEv.start)}`,
+        done: isDone,
+        doneToday: false,
+        doneAt: isDone ? new Date().toISOString() : "",
+        created: new Date().toISOString(),
+        timerStart: null,
+        totalMs: 0
+      });
+    });
 
     function taskSignature(title) {
       const lower = title.toLowerCase();
@@ -1756,6 +1920,12 @@
       }) : t;
     });
     state.tasks = [...manualTasks, ...hydratedAuto];
+  }
+
+  function mapReminders(r) {
+    if (!r || r.useDefault) return "default";
+    const o = (r.overrides || [])[0];
+    return o ? String(o.minutes) : "none";
   }
 
   function writableCalIds() {
@@ -1860,9 +2030,8 @@
       e: Math.min(END_HOUR * 60, e.eMin + e._postBuf)
     }));
     if (state.syncSeqToGcal && targetDate === todayStr) {
-      const p = currentPreset();
-      const sMin = toMins(p.launchTime);
-      blocked.push({ s: sMin, e: sMin + 30 });
+      const rb = routineBlock();
+      blocked.push({ s: rb.sMin, e: rb.eMin });
     }
     blocked.sort((a, b) => a.s - b.s);
 
@@ -1920,6 +2089,111 @@
     return positioned;
   }
 
+  // ---------- Routine timing ----------
+  const DEFAULT_STEP_MINS = 10;
+  function msShort(ms) {
+    const m = Math.max(0, Math.round(ms / 60000));
+    return m < 60 ? `${m}m` : `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, "0")}m`;
+  }
+  function minsShort(m) { return msShort(m * 60000); }
+  function clockFromMs(ms) {
+    const sec = Math.max(0, Math.floor(ms / 1000));
+    const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), ss = sec % 60;
+    return h ? `${h}:${String(m).padStart(2, "0")}:${String(ss).padStart(2, "0")}` : `${m}:${String(ss).padStart(2, "0")}`;
+  }
+  function timeOfIso(iso) { return fmt12(localTimeStr(new Date(iso))); }
+  function startedToday(preset) {
+    return Boolean(preset.startedAt) && localDateStr(new Date(preset.startedAt)) === todayStr;
+  }
+  // How long each finished step took: time since the previous completion (or the Start tap)
+  function routineDurations(preset) {
+    const out = {};
+    if (!preset.startedAt) return out;
+    let prev = Date.parse(preset.startedAt);
+    preset.steps
+      .filter(st => st.done && st.doneAt)
+      .sort((a, b) => Date.parse(a.doneAt) - Date.parse(b.doneAt))
+      .forEach(st => {
+        const t = Date.parse(st.doneAt);
+        out[st.id] = Math.max(0, t - prev);
+        prev = Math.max(prev, t);
+      });
+    return out;
+  }
+  function lastMarkMs(preset) {
+    let last = preset.startedAt ? Date.parse(preset.startedAt) : 0;
+    preset.steps.forEach(st => { if (st.done && st.doneAt) last = Math.max(last, Date.parse(st.doneAt)); });
+    return last;
+  }
+  function avgStepMins(presetKey, step) {
+    const vals = (state.rampLog || [])
+      .filter(e => e.preset === presetKey)
+      .slice(-14)
+      .map(e => (e.steps || []).find(x => x.id === step.id || x.text === step.text))
+      .filter(x => x && x.mins > 0)
+      .map(x => x.mins);
+    return vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null;
+  }
+  function estStepMins(presetKey, step) {
+    const a = avgStepMins(presetKey, step);
+    return a == null ? DEFAULT_STEP_MINS : a;
+  }
+  function avgRoutineTotal(presetKey) {
+    const days = (state.rampLog || []).filter(e => e.preset === presetKey).slice(-14);
+    if (!days.length) return null;
+    return days.reduce((a, e) => a + e.steps.reduce((x, st) => x + st.mins, 0), 0) / days.length;
+  }
+  function logRoutineDay(presetKey, preset, dateStr) {
+    if (!preset.startedAt) return;
+    const durs = routineDurations(preset);
+    const steps = preset.steps
+      .filter(st => durs[st.id] != null)
+      .map(st => ({ id: st.id, text: st.text, mins: Math.round(durs[st.id] / 60000) }));
+    if (!steps.length) return;
+    state.rampLog = (state.rampLog || []).filter(e => !(e.date === dateStr && e.preset === presetKey));
+    state.rampLog.push({ date: dateStr, preset: presetKey, startedAt: preset.startedAt, steps });
+    if (state.rampLog.length > 150) state.rampLog = state.rampLog.slice(-150);
+  }
+  function resetRoutine(preset) {
+    preset.startedAt = "";
+    preset.steps.forEach(st => { st.done = false; st.doneAt = ""; });
+  }
+  function markStep(preset, step, done) {
+    const nowIso = new Date().toISOString();
+    if (done) {
+      if (!startedToday(preset)) preset.startedAt = nowIso;
+      step.done = true;
+      step.doneAt = nowIso;
+    } else {
+      step.done = false;
+      step.doneAt = "";
+    }
+  }
+  // Today's routine on the timeline: real start/finish once started, estimate (from your history) before
+  function routineBlock() {
+    const key = state.activePreset;
+    const preset = currentPreset();
+    const steps = effectiveStepsForPreset(preset);
+    const remaining = steps.filter(st => !st.done);
+    const remainingEst = remaining.reduce((a, st) => a + estStepMins(key, st), 0);
+    const now = new Date();
+    const nowMins = now.getHours() * 60 + now.getMinutes();
+    const toLocalMins = (ms) => { const d = new Date(ms); return d.getHours() * 60 + d.getMinutes(); };
+    if (startedToday(preset)) {
+      const sMin = toLocalMins(Date.parse(preset.startedAt));
+      const lastMins = toLocalMins(lastMarkMs(preset));
+      const finished = remaining.length === 0;
+      let eMin = finished ? lastMins : Math.max(lastMins + remainingEst, nowMins + 1);
+      eMin = Math.min(Math.max(eMin, sMin + 5), 24 * 60);
+      const took = finished ? msShort(lastMarkMs(preset) - Date.parse(preset.startedAt)) : "";
+      return { sMin, eMin, title: finished ? `Routine done · took ${took}` : `Routine (in progress)` };
+    }
+    const sMin = toMins(preset.launchTime);
+    const total = Math.round(steps.reduce((a, st) => a + estStepMins(key, st), 0)) || 30;
+    const hasHistory = avgRoutineTotal(key) != null;
+    return { sMin, eMin: Math.min(sMin + total, 24 * 60), title: `Routine: ${preset.name} (${hasHistory ? "usually " : "~"}${minsShort(total)})` };
+  }
+
   function currentPreset() {
     return state.presets[state.activePreset] || state.presets.school || Object.values(state.presets)[0];
   }
@@ -1943,7 +2217,11 @@
       const total = activeSteps.length;
       const nextIdx = activeSteps.findIndex(s => !s.done);
       containerEl.querySelector("#seqLaunchTime").value = preset.launchTime;
-      containerEl.querySelector("#seqRampName").textContent = preset.name;
+      const rampNameEl = containerEl.querySelector("#seqRampName");
+      const isAutoPick = state.autoRampSwitch && state.lastRampAutoDate === todayStr && state.rampAutoPreset === state.activePreset;
+      rampNameEl.textContent = preset.name + (isAutoPick ? ` · auto${state.rampAutoReason && state.rampAutoReason !== "default" ? " (" + state.rampAutoReason + ")" : ""} · change` : "");
+      rampNameEl.style.cursor = "pointer";
+      rampNameEl.onclick = () => { seqDrawerOpen = true; renderAll(); };
       containerEl.querySelector("#syncSeqGcal").checked = state.syncSeqToGcal;
 
       const gymBtn = containerEl.querySelector("#seqGymToggleBtn");
@@ -1955,22 +2233,63 @@
         renderAll();
       };
 
+      const presetKey = state.activePreset;
+      const isStarted = startedToday(preset);
+      const badgeEl = containerEl.querySelector("#seqProgressBadge");
+      const titleEl = containerEl.querySelector("#seqCurrentTitle");
+      const nextEl = containerEl.querySelector("#seqNextTitle");
+      const doneBtnEl = containerEl.querySelector("#seqDoneBtn");
       if (total === 0) {
-        containerEl.querySelector("#seqProgressBadge").textContent = "Empty Ramp";
-        containerEl.querySelector("#seqCurrentTitle").textContent = "No steps in this ramp";
-        containerEl.querySelector("#seqNextTitle").textContent = "Open 'View / Edit Chain' to add steps";
+        badgeEl.textContent = "Empty Ramp";
+        titleEl.textContent = "No steps in this ramp";
+        nextEl.textContent = "Open 'Routine settings' to add steps";
+        doneBtnEl.style.display = "none";
       } else if (nextIdx === -1) {
-        containerEl.querySelector("#seqProgressBadge").textContent = `All ${total} Complete`;
-        containerEl.querySelector("#seqCurrentTitle").textContent = "Sequence finished for today";
-        containerEl.querySelector("#seqNextTitle").textContent = "Zero-timer pipeline clear";
-        const btn = containerEl.querySelector("#seqDoneBtn");
-        btn.textContent = "Done";
-        btn.classList.add("all-done");
+        const tookMs = isStarted ? lastMarkMs(preset) - Date.parse(preset.startedAt) : 0;
+        const avgTotal = avgRoutineTotal(presetKey);
+        badgeEl.textContent = `All ${total} done`;
+        titleEl.textContent = isStarted ? `Finished in ${msShort(tookMs)}` : "Routine finished for today";
+        nextEl.textContent = isStarted
+          ? `${timeOfIso(preset.startedAt)} - ${fmt12(localTimeStr(new Date(lastMarkMs(preset))))}` + (avgTotal != null ? ` · usually ${minsShort(avgTotal)}` : "")
+          : "";
+        doneBtnEl.textContent = "✓";
+        doneBtnEl.classList.add("all-done");
+      } else if (!isStarted && !activeSteps.some(st => st.done)) {
+        const est = activeSteps.reduce((a, st) => a + estStepMins(presetKey, st), 0);
+        const avgTotal = avgRoutineTotal(presetKey);
+        badgeEl.textContent = `${total} steps`;
+        titleEl.textContent = `1. ${activeSteps[0].text}`;
+        nextEl.textContent = avgTotal != null ? `Usually takes ${minsShort(est)} · tap Start when you begin` : "Tap Start when you begin - each step gets timed";
+        doneBtnEl.textContent = "Start";
+        doneBtnEl.onclick = () => {
+          preset.startedAt = new Date().toISOString();
+          saveState();
+          renderAll();
+        };
       } else {
-        containerEl.querySelector("#seqProgressBadge").textContent = `Step ${nextIdx + 1} of ${total}`;
-        containerEl.querySelector("#seqCurrentTitle").textContent = `${nextIdx + 1}. ${activeSteps[nextIdx].text}`;
+        const step = activeSteps[nextIdx];
+        const since = Math.max(lastMarkMs(preset), isStarted ? Date.parse(preset.startedAt) : Date.now());
+        const avg = avgStepMins(presetKey, step);
+        badgeEl.textContent = `Step ${nextIdx + 1} of ${total}`;
+        if (isStarted) {
+          const tot = document.createElement("span");
+          tot.id = "seqTotalElapsed";
+          tot.dataset.start = String(Date.parse(preset.startedAt));
+          tot.textContent = ` · ${msShort(Date.now() - Date.parse(preset.startedAt))} in`;
+          badgeEl.appendChild(tot);
+        }
+        titleEl.textContent = `${nextIdx + 1}. ${step.text}`;
         const after = activeSteps[nextIdx + 1];
-        containerEl.querySelector("#seqNextTitle").textContent = after ? `Next: ${after.text}` : "Final step in sequence";
+        nextEl.replaceChildren();
+        const clock = document.createElement("span");
+        clock.id = "seqElapsed";
+        clock.dataset.since = String(since);
+        clock.style.cssText = "font-variant-numeric: tabular-nums; font-weight: 700; color: var(--sage);";
+        clock.textContent = `⏱ ${clockFromMs(Date.now() - since)}`;
+        nextEl.appendChild(clock);
+        nextEl.appendChild(document.createTextNode(
+          (avg != null ? ` · usually ${minsShort(avg)}` : "") + (after ? ` · Next: ${after.text}` : " · last step")
+        ));
       }
 
       const drawer = containerEl.querySelector("#seqDrawer");
@@ -1986,6 +2305,7 @@
         b.textContent = pObj.name;
         b.onclick = () => {
           state.activePreset = key;
+          state.rampAutoPreset = "";
           inlineRampMode = null;
           editingStepId = null;
           saveState();
@@ -2006,6 +2326,7 @@
       qRow.appendChild(quickNewBtn);
 
       const list = containerEl.querySelector("#seqFullList");
+      const stepDurs = routineDurations(preset);
       preset.steps.forEach((step, idx) => {
         const isGymMuted = !state.includeGym && /\bgym\b/i.test(step.text);
         const row = document.createElement("div");
@@ -2015,7 +2336,7 @@
         const chk = document.createElement("button");
         chk.type = "button";
         chk.className = "mini-chk";
-        chk.onclick = () => { step.done = !step.done; saveState(); renderAll(); };
+        chk.onclick = () => { markStep(preset, step, !step.done); saveState(); renderAll(); };
 
         if (editingStepId === step.id) {
           const inp = document.createElement("input");
@@ -2036,7 +2357,18 @@
         } else {
           const lbl = document.createElement("span");
           lbl.className = "step-txt";
-          lbl.textContent = `${idx + 1}. ${step.text}${isGymMuted ? " (skipped)" : ""}`;
+          const durMs = stepDurs[step.id];
+          const avgM = avgStepMins(state.activePreset, step);
+          const nameSpan = document.createElement("span");
+          nameSpan.className = "st-name";
+          nameSpan.textContent = `${idx + 1}. ${step.text}${isGymMuted ? " (skipped)" : ""}`;
+          lbl.appendChild(nameSpan);
+          if (!isGymMuted && (durMs != null || avgM != null)) {
+            const durSpan = document.createElement("span");
+            durSpan.className = "st-dur" + (durMs != null ? "" : " est");
+            durSpan.textContent = durMs != null ? `  ${msShort(durMs)}` : `  ~${minsShort(avgM)}`;
+            lbl.appendChild(durSpan);
+          }
           lbl.onclick = () => {
             editingStepId = step.id;
             renderAll();
@@ -2071,6 +2403,14 @@
         }
         list.appendChild(row);
       });
+
+      const histDays = (state.rampLog || []).filter(e => e.preset === state.activePreset).slice(-14);
+      if (histDays.length) {
+        const hist = document.createElement("div");
+        hist.style.cssText = "font-size:12px; color:var(--muted); padding:8px 0 2px;";
+        hist.textContent = `Avg over last ${histDays.length} day${histDays.length > 1 ? "s" : ""}: ${minsShort(avgRoutineTotal(state.activePreset))} total. "~" times are your averages.`;
+        list.appendChild(hist);
+      }
 
       // Inline Custom Ramp Create / Rename form (avoids broken iOS PWA window.prompt)
       const inlineMount = containerEl.querySelector("#inlineRampFormMount");
@@ -2138,14 +2478,16 @@
         };
       }
 
-      containerEl.querySelector("#seqDoneBtn").onclick = () => {
-        const nextStepObj = activeSteps.find(s => !s.done);
-        if (nextStepObj) {
-          nextStepObj.done = true;
-          saveState();
-          renderAll();
-        }
-      };
+      if (!doneBtnEl.onclick) {
+        doneBtnEl.onclick = () => {
+          const nextStepObj = activeSteps.find(s => !s.done);
+          if (nextStepObj) {
+            markStep(preset, nextStepObj, true);
+            saveState();
+            renderAll();
+          }
+        };
+      }
       containerEl.querySelector("#toggleSeqDrawer").onclick = () => {
         seqDrawerOpen = !seqDrawerOpen;
         inlineRampMode = null;
@@ -2154,7 +2496,7 @@
         drawerToggle.textContent = seqDrawerOpen ? "Hide routine settings ▴" : "Routine settings ▾";
       };
       containerEl.querySelector("#resetSeqBtn").onclick = () => {
-        preset.steps.forEach(s => { s.done = false; });
+        resetRoutine(preset);
         saveState();
         renderAll();
       };
@@ -2245,16 +2587,14 @@
       });
 
     if (state.syncSeqToGcal && targetDate === todayStr) {
-      const p = currentPreset();
-      const activeSteps = effectiveStepsForPreset(p);
-      const sMin = toMins(p.launchTime);
+      const rb = routineBlock();
       rawTimed.push({
         id: "seq_anchor",
-        title: "Sequence: " + (activeSteps.length ? activeSteps.map(s => s.text.split(" ")[0]).join(" -> ") : p.name),
-        start: p.launchTime,
-        end: fromMins(sMin + 30),
-        sMin,
-        eMin: sMin + 30,
+        title: rb.title,
+        start: fromMins(rb.sMin),
+        end: rb.eMin >= 24 * 60 ? "00:00" : fromMins(rb.eMin),
+        sMin: rb.sMin,
+        eMin: rb.eMin,
         commuteMins: 0,
         cal: "personal",
         isSeq: true
@@ -2899,6 +3239,11 @@
     fillCalSelect($("schoolCalSelect"), state.schoolCalendarId);
     fillCalSelect($("workCalSelect"), state.workCalendarId);
     $("themeSelect").value = state.theme || "dark";
+    $("defaultAlertSelect").value = String(state.defaultReminder || "default");
+    const R = rules();
+    document.querySelectorAll(".rule-box").forEach(el => {
+      if (document.activeElement !== el) el.value = R[el.dataset.rule] || "";
+    });
     $("autoRampToggle").checked = Boolean(state.autoRampSwitch);
     $("syncSeqGcalSettings").checked = Boolean(state.syncSeqToGcal);
   }
@@ -3007,7 +3352,227 @@
     syncDurationChipsWithTimes();
   };
 
-  function openEventSheet(ev = null, defaultStart = "15:00", defaultEnd = "16:00", prefillTitle = "", forceAllDay = false) {
+  // ---------- Quick add: "dinner fri 7pm @plano 2h" ----------
+  function to24(h, m, ap) {
+    h = Number(h); m = Number(m || 0);
+    if (ap) {
+      const a = ap.toLowerCase()[0];
+      if (h < 1 || h > 12) return null;
+      if (a === "p" && h < 12) h += 12;
+      if (a === "a" && h === 12) h = 0;
+    }
+    if (h > 23 || m > 59) return null;
+    return h * 60 + m;
+  }
+  const DOW_RE = "(sun(?:day)?|mon(?:day)?|tue(?:s|sday)?|wed(?:nesday)?|thu(?:r|rs|rsday)?|fri(?:day)?|sat(?:urday)?)";
+  const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+
+  function parseQuickAdd(raw) {
+    let s = " " + String(raw || "").replace(/\s+/g, " ").trim() + " ";
+    const out = { kind: "task", title: "", date: "", start: "", end: "", allDay: false, location: "", cal: "", repeat: "none" };
+    const take = (re, ok) => {
+      const m = s.match(re);
+      if (!m || (ok && !ok(m))) return null;
+      s = s.slice(0, m.index) + " " + s.slice(m.index + m[0].length);
+      return m;
+    };
+    let m;
+    if ((m = take(/\s#(school|work|personal)(?=\s)/i))) out.cal = m[1].toLowerCase();
+    if (take(/\s(daily|every ?day)(?=\s)/i)) out.repeat = "DAILY";
+    else if (take(/\s(weekly|every ?week)(?=\s)/i)) out.repeat = "WEEKLY";
+    else if (take(/\s(mwf|mon\/wed\/fri)(?=\s)/i)) out.repeat = "MWF";
+    else if (take(/\s(tth|tue\/thu|tues\/thurs)(?=\s)/i)) out.repeat = "TTH";
+    if (take(/\sall[ -]?day(?=\s)/i)) out.allDay = true;
+
+    // Time range: 7-9pm, 7pm-9pm, 19:00-21:00, 7:30 to 9
+    const T = "(\\d{1,2})(?::(\\d{2}))?\\s*(am|pm|a|p)?";
+    let sMin = null, eMin = null, durMins = null;
+    m = take(new RegExp(`\\s(?:from\\s)?${T}\\s*(?:-|–|to)\\s*${T}(?=\\s)`, "i"), mm => mm[2] || mm[3] || mm[5] || mm[6]);
+    if (m) {
+      let startAp = m[3];
+      const endAp = m[6] || (m[3] && !m[5] ? null : null);
+      eMin = to24(m[4], m[5], m[6] || m[3]);
+      if (!startAp && m[6]) {
+        const guess = to24(m[1], m[2], m[6]);
+        startAp = guess !== null && eMin !== null && guess < eMin ? m[6] : (m[6].toLowerCase()[0] === "p" ? "am" : "pm");
+      }
+      sMin = to24(m[1], m[2], startAp);
+      void endAp;
+    } else if ((m = take(/\s(?:at\s)?(noon|midnight)(?=\s)/i))) {
+      sMin = m[1].toLowerCase() === "noon" ? 720 : 0;
+    } else if ((m = take(new RegExp(`\\s(?:at\\s)?${T}(?=\\s)`, "i"), mm => mm[2] || mm[3]))) {
+      sMin = to24(m[1], m[2], m[3]);
+    } else if ((m = take(/\sat\s(\d{1,2})(?=\s)/i))) {
+      const h = Number(m[1]);
+      sMin = to24(h, 0, h >= 1 && h <= 7 ? "pm" : (h === 12 ? "pm" : "am"));
+    }
+
+    // Duration: 2h, 90m, 1.5 hours, for 45 min
+    if ((m = take(/\s(?:for\s)?(\d+(?:\.\d+)?)\s*(h|hr|hrs|hour|hours|m|min|mins|minute|minutes)(?=\s)/i))) {
+      const n = Number(m[1]);
+      durMins = Math.round(/^h/i.test(m[2]) ? n * 60 : n);
+    }
+
+    // Date
+    const now = new Date();
+    if ((m = take(/\s(today|tonight)(?=\s)/i))) out.date = todayStr;
+    else if ((m = take(/\s(tomorrow|tmrw|tmr)(?=\s)/i))) out.date = addDaysStr(todayStr, 1);
+    else if ((m = take(new RegExp(`\\s(?:on\\s)?(next\\s)?${DOW_RE}(?=\\s)`, "i")))) {
+      const target = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"].indexOf(m[2].toLowerCase().slice(0, 3));
+      let delta = (target - now.getDay() + 7) % 7;
+      if (m[1]) delta = delta || 7;
+      out.date = addDaysStr(todayStr, delta);
+    } else if ((m = take(/\s(?:on\s)?(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?(?=\s)/))) {
+      out.date = buildDate(m[1], m[2], m[3]);
+    } else if ((m = take(/\s(?:on\s)?(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?\s(\d{1,2})(?:st|nd|rd|th)?(?=\s)/i))) {
+      out.date = buildDate(MONTHS.indexOf(m[1].toLowerCase().slice(0, 3)) + 1, m[2]);
+    }
+    function buildDate(mo, dy, yr) {
+      let y = yr ? Number(yr) : now.getFullYear();
+      if (y < 100) y += 2000;
+      let ds = `${y}-${String(Number(mo)).padStart(2, "0")}-${String(Number(dy)).padStart(2, "0")}`;
+      if (!yr && ds < addDaysStr(todayStr, -14)) ds = `${y + 1}${ds.slice(4)}`;
+      return ds;
+    }
+
+    // Location: everything after @
+    if ((m = s.match(/@\s*([^@#]+)/))) {
+      out.location = m[1].trim();
+      s = s.replace(m[0], " ");
+    }
+    out.title = s.replace(/\s+/g, " ").trim().replace(/\s(at|on|for|from|@)$/i, "").replace(/^(at|on)\s/i, "");
+
+    if (sMin !== null && !out.allDay) {
+      out.kind = "event";
+      const nowMins = now.getHours() * 60 + now.getMinutes();
+      if (!out.date) out.date = sMin < nowMins ? addDaysStr(todayStr, 1) : todayStr;
+      let e = eMin !== null ? eMin : sMin + (durMins || 60);
+      if (e <= sMin) e += 24 * 60;
+      out.start = fromMins(sMin);
+      out.end = e >= 24 * 60 ? "00:00" : fromMins(e);
+    } else if (out.allDay) {
+      out.kind = "event";
+      if (!out.date) out.date = todayStr;
+    }
+    return out;
+  }
+
+  function quickAddPreview(q) {
+    if (!q.title) return "Type it like you'd say it. A time makes an event; no time makes a task.";
+    const dateLbl = q.date
+      ? (q.date === todayStr ? "Today" : q.date === addDaysStr(todayStr, 1) ? "Tomorrow" : parseDateStr(q.date).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" }))
+      : "no date";
+    const bits = [`<b>${q.kind === "event" ? "Event" : "Task"}</b>`, escHtml(q.title), dateLbl];
+    if (q.kind === "event") bits.push(q.allDay ? "all day" : `${fmt12(q.start)}–${fmt12(q.end)}`);
+    if (q.location) bits.push("@" + escHtml(q.location));
+    if (q.cal) bits.push("#" + q.cal);
+    if (q.repeat !== "none") bits.push(q.repeat.toLowerCase());
+    return bits.join(" · ");
+  }
+
+  function createEventLocal(f) {
+    const commuteMode = f.commuteMode || "auto";
+    const ev = {
+      id: "e_" + Date.now(),
+      date: f.date,
+      title: f.title,
+      location: f.location || "",
+      commuteMins: f.allDay ? 0 : inferCommuteMins(f.title, f.location || "", commuteMode),
+      commuteMode,
+      allDay: Boolean(f.allDay),
+      start: f.allDay ? "00:00" : f.start,
+      end: f.allDay ? "23:59" : f.end,
+      cal: f.cal || "personal",
+      repeat: f.repeat || "none",
+      reminder: f.reminder != null ? String(f.reminder) : String(state.defaultReminder || "default")
+    };
+    state.events.push(ev);
+    queueEventInsert(ev);
+    return ev.id;
+  }
+
+  function createTaskLocal(f) {
+    const t = {
+      id: "t_" + Date.now(),
+      title: f.title,
+      due: f.due || "",
+      size: f.size || inferTaskSize(f.title),
+      category: f.category || inferTaskCategory(f.title, "personal"),
+      repeat: f.repeat || "none",
+      notes: f.repeat && f.repeat !== "none" ? `Repeats ${f.repeat.toLowerCase()}` : "",
+      done: false,
+      doneToday: false,
+      doneAt: "",
+      created: new Date().toISOString(),
+      timerStart: null,
+      totalMs: 0
+    };
+    state.tasks.push(t);
+    if (t.repeat === "none") queueTaskInsert(t);
+    return t;
+  }
+
+  async function afterTaskAdded(t) {
+    saveState();
+    renderAll();
+    if (backendReady() && t.repeat === "none") {
+      const r = await syncNow(true);
+      toast(r.ok && t.gtaskId ? "Added to Google Tasks" : "Task added - will sync to Google Tasks");
+    } else {
+      toast("Task added");
+    }
+  }
+
+  $("qaInput").oninput = () => {
+    $("qaPreview").innerHTML = quickAddPreview(parseQuickAdd($("qaInput").value));
+  };
+  async function quickAddSave() {
+    const q = parseQuickAdd($("qaInput").value);
+    if (!q.title) { toast("Add a title"); return; }
+    $("qaInput").value = "";
+    $("qaInput").blur();
+    $("qaPreview").innerHTML = quickAddPreview({});
+    $("addSheet").classList.remove("open");
+    if (q.kind === "event") {
+      const localId = createEventLocal({ title: q.title, date: q.date, start: q.start, end: q.end, allDay: q.allDay, location: q.location, cal: q.cal || "personal", repeat: q.repeat });
+      state.selectedDate = q.date;
+      saveState();
+      renderAll();
+      await syncAndReport(localId, "Event");
+    } else {
+      const t = createTaskLocal({ title: q.title, due: q.date, repeat: q.repeat === "DAILY" || q.repeat === "WEEKLY" ? q.repeat : "none" });
+      await afterTaskAdded(t);
+    }
+  }
+  $("qaSaveBtn").onclick = quickAddSave;
+  $("qaInput").onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); quickAddSave(); } };
+
+  // Alert + move chips
+  let selectedEvAlert = "default";
+  function setAlertChips() {
+    document.querySelectorAll("#evAlertChips .qchip").forEach(c => c.classList.toggle("on", c.dataset.alert === selectedEvAlert));
+  }
+  document.querySelectorAll("#evAlertChips .qchip").forEach(c => {
+    c.onclick = () => { selectedEvAlert = c.dataset.alert; setAlertChips(); };
+  });
+  document.querySelectorAll("#evNudgeChips .qchip").forEach(c => {
+    c.onclick = () => {
+      const n = Number(c.dataset.nudge);
+      if (Math.abs(n) === 1440) {
+        $("evDate").value = addDaysStr($("evDate").value || state.selectedDate, n > 0 ? 1 : -1);
+        return;
+      }
+      const s0 = toMins($("evStart").value || "15:00");
+      const dur = Math.max(15, toEndMins($("evEnd").value || "16:00") - s0);
+      const ns = Math.max(0, Math.min(24 * 60 - 15, s0 + n));
+      $("evStart").value = fromMins(ns);
+      $("evEnd").value = ns + dur >= 24 * 60 ? "00:00" : fromMins(ns + dur);
+    };
+  });
+
+  function openEventSheet(ev = null, defaultStart = "15:00", defaultEnd = "16:00", prefillTitle = "", forceAllDay = false, showQuickAdd = false) {
+    $("quickAddBox").style.display = showQuickAdd ? "block" : "none";
+    $("qaPreview").innerHTML = quickAddPreview(parseQuickAdd($("qaInput").value));
     editingEventId = ev ? ev.id : null;
     editingAllDay = ev ? Boolean(ev.allDay) : forceAllDay;
     switchSheetMode("event");
@@ -3050,6 +3615,8 @@
       note.textContent = "Not connected to Google yet - this will save on your phone and sync once you connect in Settings.";
       note.style.display = "block";
     }
+    selectedEvAlert = stored ? String(stored.reminder || "default") : String(state.defaultReminder || "default");
+    setAlertChips();
     $("evSubmitBtn").style.display = readOnly ? "none" : "block";
     $("evSubmitBtn").textContent = ev ? (stored && stored.syncState === "failed" ? "Retry Save" : "Update") : "Save";
     $("evDeleteBtn").style.display = ev && !readOnly ? "block" : "none";
@@ -3058,7 +3625,8 @@
 
   $("openAddSheet").onclick = () => {
     const nextSlot = findNextOpenSlotMins(state.selectedDate, 60);
-    openEventSheet(null, fromMins(nextSlot), fromMins(nextSlot + 60), "", false);
+    openEventSheet(null, fromMins(nextSlot), fromMins(nextSlot + 60), "", false, true);
+    setTimeout(() => $("qaInput").focus(), 60);
     $("tkTitle").value = "";
     $("tkDue").value = addDaysStr(todayStr, 1);
   };
@@ -3121,15 +3689,12 @@
       if (!target) return;
       if (target.readOnly) { toast("That calendar is view-only"); return; }
       if (target.gcalId) state.eventCommuteOverrides[target.gcalId] = selectedEvCommute;
-      Object.assign(target, { date: targetDate, title, location, commuteMins, commuteMode: selectedEvCommute, allDay: editingAllDay, start, end, cal });
+      Object.assign(target, { date: targetDate, title, location, commuteMins, commuteMode: selectedEvCommute, allDay: editingAllDay, start, end, cal, reminder: selectedEvAlert });
       if (target.gcalId) queueEventPatch(target);
       else queueEventInsert(target); // never reached Google (pending or failed): try again
       localId = target.id;
     } else {
-      const newEv = { id: "e_" + Date.now(), date: targetDate, title, location, commuteMins, commuteMode: selectedEvCommute, allDay: editingAllDay, start, end, cal, repeat: selectedEvRepeat };
-      state.events.push(newEv);
-      queueEventInsert(newEv);
-      localId = newEv.id;
+      localId = createEventLocal({ title, date: targetDate, start, end, allDay: editingAllDay, location, cal, repeat: selectedEvRepeat, commuteMode: selectedEvCommute, reminder: selectedEvAlert });
     }
     state.selectedDate = targetDate;
     saveState();
@@ -3138,23 +3703,39 @@
     await syncAndReport(localId, editingEventId ? "Change" : "Event");
   };
 
-  $("evDeleteBtn").onclick = async () => {
+  $("evDeleteBtn").onclick = () => {
     if (!editingEventId) return;
     const target = state.events.find(x => x.id === editingEventId);
     if (!target) return;
     if (target.readOnly) { toast("That calendar is view-only"); return; }
+    const before = { events: JSON.parse(JSON.stringify(state.events)), outbox: JSON.parse(JSON.stringify(state.outbox)) };
+    const outboxBefore = new Set(state.outbox.map(o => o.opId));
     queueEventDelete(target);
+    const newOpIds = state.outbox.filter(o => !outboxBefore.has(o.opId)).map(o => o.opId);
     // Remove every day of a multi-day event
     state.events = state.events.filter(x => x.id !== target.id && !(target.gcalId && x.gcalId === target.gcalId));
     saveState();
     $("addSheet").classList.remove("open");
     renderAll();
-    if (pendingCount()) {
-      const r = await syncNow(true);
-      toast(r.ok && !state.outbox.some(o => o.localId === target.id) ? "Event deleted" : "Deleted here - Google will update when online");
-    } else {
-      toast("Event deleted");
-    }
+    // Wait 5 seconds before telling Google, so Undo is clean
+    const timer = setTimeout(() => { if (pendingCount()) syncNow(true); }, 5200);
+    toast("Event deleted", () => {
+      clearTimeout(timer);
+      const stillQueued = newOpIds.every(id => state.outbox.some(o => o.opId === id) && !inFlightOpIds.has(id));
+      if (stillQueued) {
+        state.events = before.events;
+        state.outbox = before.outbox;
+        saveState("Restored");
+      } else {
+        // Already deleted on Google: put it back as a new event
+        const copy = Object.assign({}, target, { id: "e_" + Date.now(), gcalId: "", calendarId: "", syncState: "", readOnly: false, repeat: "none" });
+        state.events.push(copy);
+        queueEventInsert(copy);
+        saveState("Restored - re-adding to Google");
+        syncNow(true);
+      }
+      renderAll();
+    });
   };
 
   document.querySelectorAll("#tkDateChips .qchip").forEach(c => {
@@ -3181,33 +3762,9 @@
     e.preventDefault();
     const title = $("tkTitle").value.trim();
     if (!title) return;
-    const dueVal = $("tkDue").value || "";
-    const newTask = {
-      id: "t_" + Date.now(),
-      title,
-      due: dueVal,
-      size: selectedTkSize,
-      category: $("tkCat").value,
-      repeat: selectedTkRepeat,
-      notes: selectedTkRepeat !== "none" ? `Repeats ${selectedTkRepeat.toLowerCase()}` : "",
-      done: false,
-      doneToday: false,
-      doneAt: "",
-      created: new Date().toISOString(),
-      timerStart: null,
-      totalMs: 0
-    };
-    state.tasks.push(newTask);
-    if (selectedTkRepeat === "none") queueTaskInsert(newTask);
-    saveState();
+    const t = createTaskLocal({ title, due: $("tkDue").value || "", size: selectedTkSize, category: $("tkCat").value, repeat: selectedTkRepeat });
     $("addSheet").classList.remove("open");
-    renderAll();
-    if (backendReady() && selectedTkRepeat === "none") {
-      const r = await syncNow(true);
-      toast(r.ok && newTask.gtaskId ? "Added to Google Tasks" : "Task added - will sync to Google Tasks");
-    } else {
-      toast("Task added");
-    }
+    await afterTaskAdded(t);
   };
 
   // Top-right Sync button + Settings controls
@@ -3259,6 +3816,25 @@
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) meta.content = getComputedStyle(document.documentElement).getPropertyValue("--bg").trim() || "#131413";
   }
+  document.querySelectorAll(".rule-box").forEach(el => {
+    el.onchange = () => {
+      state.rules = Object.assign({}, rules(), { [el.dataset.rule]: el.value.trim() });
+      if (el.dataset.rule === "rampTriggers" || el.dataset.rule === "gymRestDays") applyAutoRampIfNeeded(true);
+      saveState("Rule saved");
+      renderAll();
+    };
+  });
+  $("resetRulesBtn").onclick = () => {
+    captureUndoSnapshot("Reset rules");
+    state.rules = Object.assign({}, DEFAULT_RULES);
+    saveState();
+    renderSettingsView();
+    toast("Rules reset", true);
+  };
+  $("defaultAlertSelect").onchange = (e) => {
+    state.defaultReminder = e.target.value;
+    saveState("Default alert updated");
+  };
   $("themeSelect").onchange = (e) => {
     state.theme = e.target.value;
     saveState();
@@ -3351,6 +3927,47 @@
 
     renderTasksView();
     if (activeTab === "Settings") renderSettingsView();
+    postStatusSoon();
+  }
+
+  // Share routine + urgent tasks with the home-screen widget (via your Apps Script)
+  let statusTimer = null;
+  let lastStatusJson = "";
+  function buildStatus() {
+    const preset = currentPreset();
+    const steps = effectiveStepsForPreset(preset);
+    const nextStep = steps.find(st => !st.done);
+    const started = startedToday(preset);
+    const urgent = state.tasks
+      .filter(t => !t.done && !t.doneToday && bucket(t) === "urgent")
+      .sort((a, b) => (slack(a) ?? 0) - (slack(b) ?? 0));
+    return {
+      date: todayStr,
+      routine: {
+        name: preset.name,
+        total: steps.length,
+        done: steps.filter(st => st.done).length,
+        current: nextStep ? nextStep.text : "",
+        startedAt: started ? preset.startedAt : "",
+        stepSince: started && nextStep ? new Date(lastMarkMs(preset)).toISOString() : "",
+        finishedMins: started && !nextStep ? Math.round((lastMarkMs(preset) - Date.parse(preset.startedAt)) / 60000) : null,
+        launchTime: preset.launchTime,
+        usualMins: Math.round(steps.reduce((a, st) => a + estStepMins(state.activePreset, st), 0))
+      },
+      urgent: urgent.slice(0, 5).map(t => ({ title: t.title, due: t.due || "" })),
+      urgentCount: urgent.length
+    };
+  }
+  function postStatusSoon() {
+    if (!backendReady()) return;
+    clearTimeout(statusTimer);
+    statusTimer = setTimeout(async () => {
+      const st = buildStatus();
+      const json = JSON.stringify(st);
+      if (json === lastStatusJson) return;
+      const r = await callBackend("status", { status: Object.assign({ updatedAt: new Date().toISOString() }, st) });
+      if (r && r.ok) lastStatusJson = json;
+    }, 2500);
   }
 
   function autoSyncIfPossible() {
@@ -3375,11 +3992,18 @@
     }
   });
 
+  setInterval(() => {
+    const el = document.getElementById("seqElapsed");
+    if (el && el.dataset.since) el.textContent = `⏱ ${clockFromMs(Date.now() - Number(el.dataset.since))}`;
+    const tot = document.getElementById("seqTotalElapsed");
+    if (tot && tot.dataset.start) tot.textContent = ` · ${msShort(Date.now() - Number(tot.dataset.start))} in`;
+  }, 1000);
+
   // 1-minute live clock tick for the red current-time line + 15-minute background sync
   let minuteTicks = 0;
   setInterval(() => {
     minuteTicks++;
-    performDailyRolloverIfNeeded();
+    if (performDailyRolloverIfNeeded()) renderAll();
     const nowLine = $("liveNowLine");
     if (nowLine) {
       const now = new Date();
