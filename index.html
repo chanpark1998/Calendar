@@ -3955,7 +3955,13 @@
         usualMins: Math.round(steps.reduce((a, st) => a + estStepMins(state.activePreset, st), 0))
       },
       urgent: urgent.slice(0, 5).map(t => ({ title: t.title, due: t.due || "" })),
-      urgentCount: urgent.length
+      urgentCount: urgent.length,
+      // Tasks left for today: due today, overdue, or urgent - and not checked off
+      todayTasks: state.tasks
+        .filter(t => !t.done && !t.doneToday && ((t.due && t.due <= todayStr) || bucket(t) === "urgent"))
+        .sort((a, b) => (a.due || "9999").localeCompare(b.due || "9999") || ((slack(a) ?? 0) - (slack(b) ?? 0)))
+        .slice(0, 12)
+        .map(t => ({ title: t.title, due: t.due || "", overdue: Boolean(t.due && t.due < todayStr) }))
     };
   }
   function postStatusSoon() {
