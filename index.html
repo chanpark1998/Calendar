@@ -831,7 +831,7 @@
       <button type="button" class="secondary-btn" id="restoreDismissedBtn" style="font-size:13px; color:var(--muted);">Restore Dismissed Calendar Tasks</button>
       <input type="file" id="importFileInput" accept="application/json" style="display:none;">
     </div>
-    <div class="app-version">Today app v3.1 · Dec 6, 2026</div>
+    <div class="app-version">Today app v3.2 · Dec 6, 2026</div>
   </section>
 </main>
 
@@ -1002,6 +1002,7 @@
       </div>
       <div style="display:flex; gap:8px;">
         <button type="submit" class="primary-submit" id="evSubmitBtn">Save to Google Calendar</button>
+        <button type="button" class="primary-submit" id="evToTaskBtn" style="background:var(--chip); color:var(--ink); display:none; width:auto; padding:12px 14px;">→ Task</button>
         <button type="button" class="primary-submit" id="evDeleteBtn" style="background:var(--urgent); display:none; width:auto; padding:12px 16px;">Delete</button>
       </div>
     </form>
@@ -1532,7 +1533,7 @@
     "presets", "activePreset", "includeGym", "rampLog", "rules", "defaultReminder", "theme",
     "autoRampSwitch", "syncSeqToGcal", "schoolCalendarId", "workCalendarId", "eventCommuteOverrides",
     "completedAutoIds", "dismissedAutoIds", "tasks", "lastActiveDate", "lastRampAutoDate",
-    "rampAutoPreset", "rampAutoReason"
+    "rampAutoPreset", "rampAutoReason", "convertedEventIds"
   ];
   function cloudSnapshot() {
     const o = {};
@@ -2000,6 +2001,27 @@
         }
       }
     });
+
+    // Events titled "Task: ..." / "Todo: ..." become tasks automatically (and leave the calendar)
+    const converted = new Set(state.convertedEventIds || []);
+    const toConvert = allMappedEvents.filter(e => TASK_PREFIX.test(e.title) && !e.readOnly && !converted.has(e.gcalId || e.id));
+    if (toConvert.length) {
+      const seen = new Set();
+      toConvert.forEach(e => {
+        const key = e.gcalId || e.id;
+        if (seen.has(key)) return; // multi-day pieces
+        seen.add(key);
+        taskFromEvent(e);
+        queueEventDelete(e);
+        converted.add(key);
+      });
+      state.convertedEventIds = [...converted].slice(-300);
+      for (let i = allMappedEvents.length - 1; i >= 0; i--) {
+        if (seen.has(allMappedEvents[i].gcalId || allMappedEvents[i].id)) allMappedEvents.splice(i, 1);
+      }
+      setTimeout(() => { if (pendingCount()) syncNow(true); }, 1500);
+      setTimeout(() => toast(`${seen.size} event${seen.size > 1 ? "s" : ""} turned into task${seen.size > 1 ? "s" : ""}`), 400);
+    }
 
     // Merge: Google is the source of truth, EXCEPT local changes still waiting to sync.
     const waitingIds = new Set(state.outbox.filter(o => o.localId).map(o => o.localId));
@@ -3576,6 +3598,22 @@
     return bits.join(" · ");
   }
 
+  // ---------- Event -> Task ----------
+  const TASK_PREFIX = /^\s*(?:\[(?:task|todo)\]|(?:task|todo|to-do)\s*[:\-])\s*/i;
+  function taskFromEvent(ev) {
+    const title = (ev.title || "").replace(TASK_PREFIX, "").trim() || ev.title || "Untitled task";
+    const t = createTaskLocal({ title, due: ev.date, category: inferTaskCategory(title, ev.cal) });
+    const bits = [];
+    if (!ev.allDay && ev.start) bits.push(`Was an event at ${fmt12(ev.start)}`);
+    if (ev.location) bits.push(`@ ${ev.location}`);
+    t.notes = bits.join(" · ");
+    return t;
+  }
+  function removeEventEverywhere(ev) {
+    queueEventDelete(ev);
+    state.events = state.events.filter(x => x.id !== ev.id && !(ev.gcalId && x.gcalId === ev.gcalId));
+  }
+
   function createEventLocal(f) {
     const commuteMode = f.commuteMode || "auto";
     const ev = {
@@ -3600,7 +3638,7 @@
 
   function createTaskLocal(f) {
     const t = {
-      id: "t_" + Date.now(),
+      id: "t_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
       title: f.title,
       due: f.due || "",
       size: f.size || inferTaskSize(f.title),
@@ -3746,6 +3784,7 @@
     $("evSubmitBtn").style.display = readOnly ? "none" : "block";
     $("evSubmitBtn").textContent = ev ? (stored && stored.syncState === "failed" ? "Retry Save" : "Update") : "Save";
     $("evDeleteBtn").style.display = ev && !readOnly ? "block" : "none";
+    $("evToTaskBtn").style.display = ev && !readOnly ? "block" : "none";
     $("addSheet").classList.add("open");
   }
 
@@ -3827,6 +3866,30 @@
     $("addSheet").classList.remove("open");
     renderAll();
     await syncAndReport(localId, editingEventId ? "Change" : "Event");
+  };
+
+  $("evToTaskBtn").onclick = () => {
+    if (!editingEventId) return;
+    const target = state.events.find(x => x.id === editingEventId);
+    if (!target || target.readOnly) return;
+    const before = { events: JSON.parse(JSON.stringify(state.events)), outbox: JSON.parse(JSON.stringify(state.outbox)), tasks: JSON.parse(JSON.stringify(state.tasks)) };
+    const t = taskFromEvent(target);
+    removeEventEverywhere(target);
+    saveState();
+    $("addSheet").classList.remove("open");
+    renderAll();
+    const timer = setTimeout(() => { if (pendingCount()) syncNow(true); }, 5200);
+    toast(`Moved to Tasks (due ${dueText(t).replace(/^Due /, "") || "no date"})`, () => {
+      clearTimeout(timer);
+      const nothingSent = !state.outbox.some(o => inFlightOpIds.has(o.opId)) && state.outbox.some(o => o.localId === t.id);
+      if (nothingSent) {
+        Object.assign(state, before);
+        saveState("Restored");
+      } else {
+        toast("Already synced - delete the task and re-add the event to undo");
+      }
+      renderAll();
+    });
   };
 
   $("evDeleteBtn").onclick = () => {
