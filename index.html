@@ -691,7 +691,7 @@
           <button type="button" class="icon-arr" id="nextMonthBtn" aria-label="Next month">›</button>
         </div>
         <div class="month-dow">
-          <span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span>
+          <span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span>
         </div>
         <div class="month-grid" id="monthGrid"></div>
       </div>
@@ -831,7 +831,7 @@
       <button type="button" class="secondary-btn" id="restoreDismissedBtn" style="font-size:13px; color:var(--muted);">Restore Dismissed Calendar Tasks</button>
       <input type="file" id="importFileInput" accept="application/json" style="display:none;">
     </div>
-    <div class="app-version">Today app v3.0 · Dec 5, 2026</div>
+    <div class="app-version">Today app v3.1 · Dec 6, 2026</div>
   </section>
 </main>
 
@@ -2827,9 +2827,9 @@
     }
   }
 
-  function mondayOf(ds) {
-    const dow = (parseDateStr(ds).getDay() + 6) % 7; // Mon = 0
-    return addDaysStr(ds, -dow);
+  // Weeks start on Sunday everywhere
+  function weekStartOf(ds) {
+    return addDaysStr(ds, -parseDateStr(ds).getDay());
   }
 
   function openDay(ds) {
@@ -2844,10 +2844,10 @@
   function renderWeekStrip() {
     const box = $("weekStrip");
     box.replaceChildren();
-    const mon = mondayOf(state.selectedDate);
+    const mon = weekStartOf(state.selectedDate);
     const sun = addDaysStr(mon, 6);
     const fmtShort = (ds) => parseDateStr(ds).toLocaleDateString(undefined, { month: "short", day: "numeric" });
-    $("stripLabel").textContent = mon === mondayOf(todayStr) ? "This week" : `${fmtShort(mon)} - ${fmtShort(sun)}`;
+    $("stripLabel").textContent = mon === weekStartOf(todayStr) ? "This week" : `${fmtShort(mon)} - ${fmtShort(sun)}`;
     for (let i = 0; i < 7; i++) {
       const ds = addDaysStr(mon, i);
       const dt = parseDateStr(ds);
@@ -2868,7 +2868,7 @@
 
   function renderWeekView() {
     const span = state.weekSpan;
-    const baseStart = addDaysStr(mondayOf(todayStr), state.weekOffset * 7);
+    const baseStart = addDaysStr(weekStartOf(todayStr), state.weekOffset * 7 + (span === 5 ? 1 : 0));
     const dates = [];
     for (let i = 0; i < span; i++) dates.push(addDaysStr(baseStart, i));
 
@@ -2969,7 +2969,7 @@
     const lastOfMonth = new Date(yr, mo, 0);
     $("monthTitleLabel").textContent = firstOfMonth.toLocaleDateString(undefined, { month: "long", year: "numeric" });
 
-    const startDow = (firstOfMonth.getDay() + 6) % 7; // Monday-first
+    const startDow = firstOfMonth.getDay(); // Sunday-first
     const totalCells = (startDow + lastOfMonth.getDate() > 35) ? 42 : 35;
     const gridStart = new Date(yr, mo - 1, 1 - startDow);
     const grid = $("monthGrid");
