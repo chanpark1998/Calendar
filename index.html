@@ -831,7 +831,7 @@
       <button type="button" class="secondary-btn" id="restoreDismissedBtn" style="font-size:13px; color:var(--muted);">Restore Dismissed Calendar Tasks</button>
       <input type="file" id="importFileInput" accept="application/json" style="display:none;">
     </div>
-    <div class="app-version">Today app v2.9 · Dec 5, 2026</div>
+    <div class="app-version">Today app v3.0 · Dec 5, 2026</div>
   </section>
 </main>
 
@@ -1156,6 +1156,8 @@
     defaultReminder: "default",
     rampAutoPreset: "",
     rampAutoReason: "",
+    cloudSeen: false,
+    cloudUpdatedAt: 0,
     syncSeqToGcal: true,
     backendUrl: "",
     backendKey: "",
@@ -1522,7 +1524,84 @@
     return JSON.parse(JSON.stringify(defaultState));
   }
 
+  // ---------- Settings sync via Google Drive ----------
+  // Everything that only lives on this phone (routine progress + history, rules, tasks' local
+  // details, preferences) is mirrored to a file in your Google Drive. Every copy of the app
+  // (home-screen icon, Safari) loads from it, so they always match. It also gets a daily backup.
+  const CLOUD_FIELDS = [
+    "presets", "activePreset", "includeGym", "rampLog", "rules", "defaultReminder", "theme",
+    "autoRampSwitch", "syncSeqToGcal", "schoolCalendarId", "workCalendarId", "eventCommuteOverrides",
+    "completedAutoIds", "dismissedAutoIds", "tasks", "lastActiveDate", "lastRampAutoDate",
+    "rampAutoPreset", "rampAutoReason"
+  ];
+  function cloudSnapshot() {
+    const o = {};
+    CLOUD_FIELDS.forEach(k => { o[k] = state[k]; });
+    return o;
+  }
+  let lastCloudJson = "";
+  let cloudPushTimer = null;
+  function richness(d) {
+    if (!d) return -1;
+    return ((d.rampLog || []).length * 2) + (d.tasks || []).filter(t => !t.isAuto).length
+      + Object.keys(d.presets || {}).filter(k => k.startsWith("custom_")).length + (d.rules ? 1 : 0);
+  }
+  function markCloudDirty() {
+    if (!state.cloudSeen) return;
+    const j = JSON.stringify(cloudSnapshot());
+    if (j === lastCloudJson) return;
+    lastCloudJson = j;
+    state.cloudUpdatedAt = Date.now();
+    scheduleCloudPush();
+  }
+  function scheduleCloudPush() {
+    if (!backendReady()) return;
+    clearTimeout(cloudPushTimer);
+    cloudPushTimer = setTimeout(pushCloud, 4000);
+  }
+  async function pushCloud() {
+    const r = await callBackend("state.put", { payload: { updatedAt: state.cloudUpdatedAt, data: cloudSnapshot() } });
+    if (r && r.ok && r.stale && r.cloud) { // another copy saved newer data
+      applyCloud(r.cloud);
+      saveState();
+      renderAll();
+    }
+  }
+  function applyCloud(cloud) {
+    const d = cloud.data || {};
+    const pendingIds = new Set(state.outbox.map(o => o.localId));
+    const localById = new Map((state.tasks || []).map(t => [t.id, t]));
+    CLOUD_FIELDS.forEach(k => { if (d[k] !== undefined && k !== "tasks") state[k] = d[k]; });
+    if (Array.isArray(d.tasks)) {
+      const merged = d.tasks.map(t => {
+        const loc = localById.get(t.id);
+        return loc && loc.gtaskId && !t.gtaskId ? Object.assign({}, t, { gtaskId: loc.gtaskId, gtaskListId: loc.gtaskListId }) : t;
+      });
+      const cloudIds = new Set(d.tasks.map(t => t.id));
+      // keep tasks added here that haven't reached the cloud yet
+      (state.tasks || []).forEach(t => {
+        if (!cloudIds.has(t.id) && !t.isAuto && (pendingIds.has(t.id) || Date.parse(t.created || 0) > (cloud.updatedAt || 0))) merged.push(t);
+      });
+      state.tasks = merged;
+    }
+    state.cloudUpdatedAt = cloud.updatedAt || Date.now();
+    lastCloudJson = JSON.stringify(cloudSnapshot());
+  }
+  function handleCloud(cloud) {
+    if (cloud === undefined) return; // older Code.gs without settings sync
+    if (!state.cloudSeen) {
+      state.cloudSeen = true;
+      // First time on this copy: adopt the cloud copy unless this one clearly has more in it
+      if (cloud && cloud.data && richness(cloud.data) >= richness(cloudSnapshot())) applyCloud(cloud);
+      else { lastCloudJson = ""; markCloudDirty(); }
+      return;
+    }
+    if (cloud && cloud.updatedAt > (state.cloudUpdatedAt || 0)) applyCloud(cloud);
+    else if (!cloud || cloud.updatedAt < (state.cloudUpdatedAt || 0)) scheduleCloudPush();
+  }
+
   function saveState(syncMsg) {
+    markCloudDirty();
     localStorage.setItem(STORE_KEY, JSON.stringify(state));
     if (syncMsg) toast(syncMsg);
   }
@@ -1652,6 +1731,7 @@
     }
     state.lastSyncError = "";
     const failures = applyOpResults(ops, res.results || []);
+    handleCloud(res.cloud);   // settings from Drive first, so Google data is merged on top
     ingestRemote(res);
     state.lastSyncAt = new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
     applyAutoRampIfNeeded(false);
@@ -4076,6 +4156,23 @@
       autoSyncIfPossible();
     }
   }, 60000);
+
+  // Opened from the widget: it passes the connection along, so a Safari copy connects itself
+  (function connectFromLink() {
+    const m = location.hash.match(/connect=([^&]+)&key=([^&]+)/);
+    if (!m) return;
+    const url = decodeURIComponent(m[1]);
+    const key = decodeURIComponent(m[2]);
+    history.replaceState(null, "", location.pathname + location.search);
+    if (/^https:\/\/script\.google\.com\/.+\/exec$/.test(url) && key) {
+      const changed = state.backendUrl !== url || state.backendKey !== key;
+      state.backendUrl = url;
+      state.backendKey = key;
+      localStorage.setItem(STORE_KEY, JSON.stringify(state));
+      if (changed) setTimeout(() => toast("Connected - loading your data"), 300);
+    }
+  })();
+  lastCloudJson = JSON.stringify(cloudSnapshot());
 
   applyTheme();
   renderAll();
