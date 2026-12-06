@@ -1788,7 +1788,7 @@
               id: curDs === startDs ? item.id : `${item.id}_${curDs}`,
               gcalId: item.id,
               calendarId: cal.id,
-              accessRole: cal.accessRole || "reader", readOnly: !cal.writable, reminder: mapReminders(item.reminders), tag: (item.extendedProperties && item.extendedProperties.private && item.extendedProperties.private.todayTag) || "",
+              accessRole: cal.accessRole || "reader", readOnly: !cal.writable, reminder: mapReminders(item.reminders), description: item.description || "", tag: (item.extendedProperties && item.extendedProperties.private && item.extendedProperties.private.todayTag) || "",
               date: curDs,
               title,
               location,
@@ -1813,7 +1813,7 @@
             id: item.id,
             gcalId: item.id,
             calendarId: cal.id,
-            accessRole: cal.accessRole || "reader", readOnly: !cal.writable, reminder: mapReminders(item.reminders), tag: (item.extendedProperties && item.extendedProperties.private && item.extendedProperties.private.todayTag) || "",
+            accessRole: cal.accessRole || "reader", readOnly: !cal.writable, reminder: mapReminders(item.reminders), description: item.description || "", tag: (item.extendedProperties && item.extendedProperties.private && item.extendedProperties.private.todayTag) || "",
             date,
             title,
             location,
@@ -3606,7 +3606,8 @@
     const bits = [];
     if (!ev.allDay && ev.start) bits.push(`Was an event at ${fmt12(ev.start)}`);
     if (ev.location) bits.push(`@ ${ev.location}`);
-    t.notes = bits.join(" · ");
+    // keep the event's description (instructions, links) in the task notes
+    t.notes = [bits.join(" · "), (ev.description || "").trim()].filter(Boolean).join("\n\n");
     return t;
   }
   function removeEventEverywhere(ev) {
