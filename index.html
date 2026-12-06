@@ -554,6 +554,7 @@
     font-size: 13px; font-weight: 600; padding: 7px 11px; border-radius: 9px; cursor: pointer;
   }
   .qchip.on { background: var(--sage); border-color: var(--sage); color: var(--on-sage); }
+  #evTagChips .qchip.on[data-tag="social"] { background: #9b7fe6; border-color: #9b7fe6; color: #fff; }
   .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .primary-submit {
     width: 100%; border: 0; background: var(--sage); color: var(--on-sage);
@@ -813,7 +814,11 @@
       <input type="text" class="rule-box" data-rule="deadlineWords">
       <label class="rule-lbl">Never make tasks from <span>Keywords</span></label>
       <input type="text" class="rule-box" data-rule="ignoreWords">
-      <button type="button" class="secondary-btn" id="resetRulesBtn" style="font-size:13px;">Reset rules to defaults</button>
+      <label class="rule-lbl">Social events <span>Keywords in event titles; these days get a purple dot in the widget's month</span></label>
+      <textarea class="rule-box" data-rule="socialWords" rows="3"></textarea>
+      <label class="rule-lbl">Never social <span>Beats the social words, e.g. “coffee w/ recruiter” stays untagged</span></label>
+      <input type="text" class="rule-box" data-rule="notSocialWords">
+      <button type="button" class="secondary-btn" id="resetRulesBtn" style="font-size:13px; margin-top:10px;">Reset rules to defaults</button>
     </div>
 
     <div class="settings-card">
@@ -826,7 +831,7 @@
       <button type="button" class="secondary-btn" id="restoreDismissedBtn" style="font-size:13px; color:var(--muted);">Restore Dismissed Calendar Tasks</button>
       <input type="file" id="importFileInput" accept="application/json" style="display:none;">
     </div>
-    <div class="app-version">Today app v2.5 · Dec 5, 2026</div>
+    <div class="app-version">Today app v2.9 · Dec 5, 2026</div>
   </section>
 </main>
 
@@ -988,6 +993,12 @@
         <button type="button" class="qchip" data-alert="30">30m</button>
         <button type="button" class="qchip" data-alert="60">1h</button>
         <button type="button" class="qchip" data-alert="1440">1 day</button>
+      </div>
+      <div class="chip-row" id="evTagChips">
+        <span class="chip-lbl">Tag</span>
+        <button type="button" class="qchip" data-tag="social">Social</button>
+        <button type="button" class="qchip" data-tag="none">None</button>
+        <span class="chip-lbl" id="evTagHint" style="font-weight:500;"></span>
       </div>
       <div style="display:flex; gap:8px;">
         <button type="submit" class="primary-submit" id="evSubmitBtn">Save to Google Calendar</button>
@@ -1208,7 +1219,9 @@
     prepTasks: "meeting with konyar = Konyar research prep",
     schoolCals: "fall, school, utd, class",
     deadlineWords: "due, quiz, exam, project, reading, hw, homework, medicine, 401k, rollover",
-    ignoreWords: "prepare for lifegroup"
+    ignoreWords: "prepare for lifegroup",
+    socialWords: "dinner, lunch, brunch, coffee, boba, party, birthday, board games, game night, hangout, pickleball, padel, date night, wedding, concert, movie",
+    notSocialWords: "recruiter, interview, meeting, networking, konyar, office hours, info session, career fair"
   };
   function rules() { return Object.assign({}, DEFAULT_RULES, state.rules || {}); }
   function splitList(str) {
@@ -1241,6 +1254,15 @@
   function isSchoolCalName(summary) {
     const s = String(summary || "").toLowerCase();
     return splitList(rules().schoolCals).some(w => s.includes(w));
+  }
+  // Social = tagged Social in the event sheet; untagged events fall back to keywords
+  function isSocialTitle(title) {
+    const R = rules();
+    if (splitList(R.notSocialWords).some(w => hasWord(title, w))) return false;
+    return splitList(R.socialWords).some(w => hasWord(title, w));
+  }
+  function isSocialEvent(e) {
+    return e.tag ? e.tag === "social" : isSocialTitle(e.title);
   }
   function isDeadlineTitle(title) {
     const R = rules();
@@ -1369,6 +1391,7 @@
     if (rem === "default") r.reminders = { useDefault: true };
     else if (rem === "none") r.reminders = { useDefault: false, overrides: [] };
     else r.reminders = { useDefault: false, overrides: [{ method: "popup", minutes: Number(rem) }] };
+    if (ev.tag) r.extendedProperties = { private: { todayTag: ev.tag } }; // invisible in Google Calendar
     return r;
   }
 
@@ -1684,7 +1707,7 @@
               id: curDs === startDs ? item.id : `${item.id}_${curDs}`,
               gcalId: item.id,
               calendarId: cal.id,
-              accessRole: cal.accessRole || "reader", readOnly: !cal.writable, reminder: mapReminders(item.reminders),
+              accessRole: cal.accessRole || "reader", readOnly: !cal.writable, reminder: mapReminders(item.reminders), tag: (item.extendedProperties && item.extendedProperties.private && item.extendedProperties.private.todayTag) || "",
               date: curDs,
               title,
               location,
@@ -1709,7 +1732,7 @@
             id: item.id,
             gcalId: item.id,
             calendarId: cal.id,
-            accessRole: cal.accessRole || "reader", readOnly: !cal.writable, reminder: mapReminders(item.reminders),
+            accessRole: cal.accessRole || "reader", readOnly: !cal.writable, reminder: mapReminders(item.reminders), tag: (item.extendedProperties && item.extendedProperties.private && item.extendedProperties.private.todayTag) || "",
             date,
             title,
             location,
@@ -3378,6 +3401,8 @@
     };
     let m;
     if ((m = take(/\s#(school|work|personal)(?=\s)/i))) out.cal = m[1].toLowerCase();
+    if (take(/\s#social(?=\s)/i)) out.tag = "social";
+    else if (take(/\s#(nosocial|notsocial)(?=\s)/i)) out.tag = "none";
     if (take(/\s(daily|every ?day)(?=\s)/i)) out.repeat = "DAILY";
     else if (take(/\s(weekly|every ?week)(?=\s)/i)) out.repeat = "WEEKLY";
     else if (take(/\s(mwf|mon\/wed\/fri)(?=\s)/i)) out.repeat = "MWF";
@@ -3467,6 +3492,7 @@
     if (q.location) bits.push("@" + escHtml(q.location));
     if (q.cal) bits.push("#" + q.cal);
     if (q.repeat !== "none") bits.push(q.repeat.toLowerCase());
+    if (q.kind === "event" && (q.tag ? q.tag === "social" : isSocialTitle(q.title))) bits.push("social");
     return bits.join(" · ");
   }
 
@@ -3484,7 +3510,8 @@
       end: f.allDay ? "23:59" : f.end,
       cal: f.cal || "personal",
       repeat: f.repeat || "none",
-      reminder: f.reminder != null ? String(f.reminder) : String(state.defaultReminder || "default")
+      reminder: f.reminder != null ? String(f.reminder) : String(state.defaultReminder || "default"),
+      tag: f.tag || (isSocialTitle(f.title) ? "social" : "none")
     };
     state.events.push(ev);
     queueEventInsert(ev);
@@ -3534,7 +3561,7 @@
     $("qaPreview").innerHTML = quickAddPreview({});
     $("addSheet").classList.remove("open");
     if (q.kind === "event") {
-      const localId = createEventLocal({ title: q.title, date: q.date, start: q.start, end: q.end, allDay: q.allDay, location: q.location, cal: q.cal || "personal", repeat: q.repeat });
+      const localId = createEventLocal({ title: q.title, date: q.date, start: q.start, end: q.end, allDay: q.allDay, location: q.location, cal: q.cal || "personal", repeat: q.repeat, tag: q.tag });
       state.selectedDate = q.date;
       saveState();
       renderAll();
@@ -3546,6 +3573,22 @@
   }
   $("qaSaveBtn").onclick = quickAddSave;
   $("qaInput").onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); quickAddSave(); } };
+
+  // Tag chips (Social / None), pre-filled from keywords until you tap one
+  let selectedEvTag = "none";
+  let tagTouched = false;
+  function setTagChips(auto) {
+    document.querySelectorAll("#evTagChips .qchip").forEach(c => c.classList.toggle("on", c.dataset.tag === selectedEvTag));
+    $("evTagHint").textContent = auto && selectedEvTag === "social" ? "auto" : "";
+  }
+  document.querySelectorAll("#evTagChips .qchip").forEach(c => {
+    c.onclick = () => { selectedEvTag = c.dataset.tag; tagTouched = true; setTagChips(false); };
+  });
+  $("evTitle").addEventListener("input", () => {
+    if (tagTouched) return;
+    selectedEvTag = isSocialTitle($("evTitle").value) ? "social" : "none";
+    setTagChips(true);
+  });
 
   // Alert + move chips
   let selectedEvAlert = "default";
@@ -3617,6 +3660,9 @@
     }
     selectedEvAlert = stored ? String(stored.reminder || "default") : String(state.defaultReminder || "default");
     setAlertChips();
+    tagTouched = Boolean(stored && stored.tag);
+    selectedEvTag = stored && stored.tag ? stored.tag : (isSocialTitle($("evTitle").value) ? "social" : "none");
+    setTagChips(!tagTouched);
     $("evSubmitBtn").style.display = readOnly ? "none" : "block";
     $("evSubmitBtn").textContent = ev ? (stored && stored.syncState === "failed" ? "Retry Save" : "Update") : "Save";
     $("evDeleteBtn").style.display = ev && !readOnly ? "block" : "none";
@@ -3689,12 +3735,12 @@
       if (!target) return;
       if (target.readOnly) { toast("That calendar is view-only"); return; }
       if (target.gcalId) state.eventCommuteOverrides[target.gcalId] = selectedEvCommute;
-      Object.assign(target, { date: targetDate, title, location, commuteMins, commuteMode: selectedEvCommute, allDay: editingAllDay, start, end, cal, reminder: selectedEvAlert });
+      Object.assign(target, { date: targetDate, title, location, commuteMins, commuteMode: selectedEvCommute, allDay: editingAllDay, start, end, cal, reminder: selectedEvAlert, tag: selectedEvTag });
       if (target.gcalId) queueEventPatch(target);
       else queueEventInsert(target); // never reached Google (pending or failed): try again
       localId = target.id;
     } else {
-      localId = createEventLocal({ title, date: targetDate, start, end, allDay: editingAllDay, location, cal, repeat: selectedEvRepeat, commuteMode: selectedEvCommute, reminder: selectedEvAlert });
+      localId = createEventLocal({ title, date: targetDate, start, end, allDay: editingAllDay, location, cal, repeat: selectedEvRepeat, commuteMode: selectedEvCommute, reminder: selectedEvAlert, tag: selectedEvTag });
     }
     state.selectedDate = targetDate;
     saveState();
@@ -3956,6 +4002,14 @@
       },
       urgent: urgent.slice(0, 5).map(t => ({ title: t.title, due: t.due || "" })),
       urgentCount: urgent.length,
+      // Dates with something due (open tasks, incl. ones made from all-day deadline events) - for the widget's month
+      socialDates: (() => {
+        const lo = addDaysStr(todayStr, -31), hi = addDaysStr(todayStr, 62);
+        return [...new Set((state.events || [])
+          .filter(e => e.date >= lo && e.date <= hi && isSocialEvent(e))
+          .map(e => e.date))].sort();
+      })(),
+      dueDates: [...new Set(state.tasks.filter(t => !t.done && t.due && t.due >= addDaysStr(todayStr, -31) && t.due <= addDaysStr(todayStr, 62)).map(t => t.due))].sort(),
       // Tasks left for today: due today, overdue, or urgent - and not checked off
       todayTasks: state.tasks
         .filter(t => !t.done && !t.doneToday && ((t.due && t.due <= todayStr) || bucket(t) === "urgent"))
