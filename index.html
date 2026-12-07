@@ -832,7 +832,7 @@
       <button type="button" class="secondary-btn" id="restoreDismissedBtn" style="font-size:13px; color:var(--muted);">Restore Dismissed Calendar Tasks</button>
       <input type="file" id="importFileInput" accept="application/json" style="display:none;">
     </div>
-    <div class="app-version">Today app v3.4 · Dec 7, 2026</div>
+    <div class="app-version">Today app v3.6 · Dec 7, 2026</div>
   </section>
 </main>
 
@@ -2016,7 +2016,7 @@
 
     // Events titled "Task: ..." / "Todo: ..." become tasks automatically (and leave the calendar)
     const converted = new Set(state.convertedEventIds || []);
-    const toConvert = allMappedEvents.filter(e => e.kind !== "reminder" && TASK_PREFIX.test(e.title) && !e.readOnly && !converted.has(e.gcalId || e.id));
+    const toConvert = allMappedEvents.filter(e => !isReminderEvent(e) && TASK_PREFIX.test(e.title) && !e.readOnly && !converted.has(e.gcalId || e.id));
     if (toConvert.length) {
       const seen = new Set();
       toConvert.forEach(e => {
@@ -3284,8 +3284,24 @@
       b.onclick = () => { const v = fn(); setTaskReminder(t, v); saveState(v ? `Reminder set: ${fmtReminder(v)}` : "Reminder removed"); renderAll(); syncNow(true); };
       return b;
     };
-    remInp.onchange = () => { setTaskReminder(t, remInp.value); saveState(remInp.value ? `Reminder set: ${fmtReminder(remInp.value)}` : "Reminder removed"); renderAll(); syncNow(true); };
-    remRow.append(remLbl, remInp,
+    // Picking a time only changes the picker; nothing is saved until you tap Set
+    // (iPhone fills in "now" the moment the picker opens, so saving on change was too early)
+    const remSet = document.createElement("button");
+    remSet.type = "button";
+    remSet.className = "pin-btn";
+    remSet.textContent = "Set";
+    remSet.style.display = "none";
+    const showSet = () => { remSet.style.display = remInp.value && remInp.value !== taskReminderAt(t) ? "inline-block" : "none"; };
+    remInp.oninput = showSet;
+    remInp.onchange = showSet;
+    remSet.onclick = () => {
+      if (!remInp.value) return;
+      setTaskReminder(t, remInp.value);
+      saveState(`Reminder set: ${fmtReminder(remInp.value)}`);
+      renderAll();
+      syncNow(true);
+    };
+    remRow.append(remLbl, remInp, remSet,
       remQuick("In 1h", () => { const d = new Date(Date.now() + 3600000); d.setMinutes(Math.ceil(d.getMinutes() / 5) * 5, 0, 0); return `${localDateStr(d)}T${localTimeStr(d)}`; }),
       remQuick("Tmrw 9am", () => `${addDaysStr(todayStr, 1)}T09:00`));
     if (taskReminderAt(t)) remRow.append(remQuick("Clear", () => ""));
@@ -3650,14 +3666,21 @@
   // ---------- Task reminders (sent by Google Calendar) ----------
   // A task reminder is a small hidden Google Calendar event at the reminder time with an alert.
   // The app never shows it; it exists only so Google Calendar sends the notification.
-  function visibleEvents() { return (state.events || []).filter(e => e.kind !== "reminder"); }
-  function reminderEventFor(t) { return (state.events || []).find(e => e.kind === "reminder" && e.taskId === t.id); }
+  // A reminder is recognised by its hidden marker OR by its "⏰ " title, so nothing breaks if the marker is lost
+  function isReminderEvent(e) { return e.kind === "reminder" || /^⏰\s/.test(e.title || ""); }
+  function visibleEvents() { return (state.events || []).filter(e => !isReminderEvent(e)); }
+  function reminderEventsFor(t) {
+    return (state.events || []).filter(e => isReminderEvent(e) && (e.taskId ? e.taskId === t.id : e.title === `⏰ ${t.title}`));
+  }
+  function reminderEventFor(t) { return reminderEventsFor(t)[0]; }
   function taskReminderAt(t) {
     const ev = reminderEventFor(t);
     return ev ? `${ev.date}T${ev.start}` : "";
   }
   function setTaskReminder(t, when) { // when = "YYYY-MM-DDTHH:MM" or "" to clear
-    const ev = reminderEventFor(t);
+    const all = reminderEventsFor(t);
+    all.slice(1).forEach(x => removeEventEverywhere(x)); // never more than one reminder per task
+    const ev = all[0];
     if (!when) { if (ev) removeEventEverywhere(ev); return; }
     const date = when.slice(0, 10), start = when.slice(11, 16);
     const endM = toMins(start) + 15;
