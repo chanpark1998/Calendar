@@ -623,6 +623,15 @@
   .qa-preview b { color: var(--ink); }
   .qa-or { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; text-align: center; margin: 12px 0 8px; }
   .chip-lbl { font-size: 12px; font-weight: 700; color: var(--muted); align-self: center; margin-right: 2px; }
+  .review-card {
+    background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+    padding: 12px 14px; margin-bottom: 12px;
+  }
+  .review-card h4 { margin: 0 0 6px; font-size: 13px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--sage); }
+  .review-line { font-size: 14px; line-height: 1.45; display: flex; gap: 8px; }
+  .review-line .ic { flex: none; width: 18px; text-align: center; }
+  .review-line .mut { color: var(--muted); }
+  .review-foot { display: flex; justify-content: flex-end; margin-top: 8px; }
   .hint-line { font-size: 11px; color: var(--muted); text-align: center; margin: -4px 0 10px; }
 </style>
 </head>
@@ -832,12 +841,13 @@
       <button type="button" class="secondary-btn" id="restoreDismissedBtn" style="font-size:13px; color:var(--muted);">Restore Dismissed Calendar Tasks</button>
       <input type="file" id="importFileInput" accept="application/json" style="display:none;">
     </div>
-    <div class="app-version">Today app v3.6 · Dec 7, 2026</div>
+    <div class="app-version">Today app v3.7 · Dec 7, 2026</div>
   </section>
 </main>
 
 <!-- Reusable Day Schedule & Active Sequence Component Template -->
 <template id="dayScheduleTpl">
+  <div id="reviewMount"></div>
   <div class="seq-card" id="seqCardBox">
     <div class="seq-active-row">
       <div class="seq-now">
@@ -1542,7 +1552,7 @@
     "presets", "activePreset", "includeGym", "rampLog", "rules", "defaultReminder", "theme",
     "autoRampSwitch", "syncSeqToGcal", "schoolCalendarId", "workCalendarId", "eventCommuteOverrides",
     "completedAutoIds", "dismissedAutoIds", "tasks", "lastActiveDate", "lastRampAutoDate",
-    "rampAutoPreset", "rampAutoReason", "convertedEventIds"
+    "rampAutoPreset", "rampAutoReason", "convertedEventIds", "doneLog", "lastReviewWeek"
   ];
   function cloudSnapshot() {
     const o = {};
@@ -2331,6 +2341,72 @@
     return { sMin, eMin: Math.min(sMin + total, 24 * 60), title: `Routine: ${preset.name} (${hasHistory ? "usually " : "~"}${minsShort(total)})` };
   }
 
+  // ---------- Weekly look-back (shows itself once a week, one tap to dismiss) ----------
+  function buildWeeklyReview() {
+    const thisWeek = weekStartOf(todayStr);
+    if (state.lastReviewWeek === thisWeek) return null;
+    const from = addDaysStr(thisWeek, -7), to = addDaysStr(thisWeek, -1);
+    const prevFrom = addDaysStr(thisWeek, -14), prevTo = addDaysStr(thisWeek, -8);
+    const inRange = (d, a, b) => d >= a && d <= b;
+    const totalOf = e => e.steps.reduce((x, st) => x + (st.mins || 0), 0);
+    const runs = (state.rampLog || []).filter(e => inRange(e.date, from, to));
+    const prevRuns = (state.rampLog || []).filter(e => inRange(e.date, prevFrom, prevTo));
+    const done = (state.doneLog || []).filter(e => inRange(e.date, from, to));
+    const lateDone = done.filter(e => e.due && e.due < e.date).length;
+    const overdue = state.tasks.filter(t => !t.done && t.due && t.due < todayStr);
+    const nextTo = addDaysStr(todayStr, 6);
+    const dueAhead = state.tasks.filter(t => !t.done && t.due && inRange(t.due, todayStr, nextTo));
+    const socialAhead = new Set(visibleEvents().filter(e => inRange(e.date, todayStr, nextTo) && isSocialEvent(e)).map(e => e.date)).size;
+    if (!runs.length && !done.length) return { thisWeek, empty: true }; // nothing to say yet
+    const lines = [];
+    if (runs.length) {
+      const avg = runs.reduce((a, e) => a + totalOf(e), 0) / runs.length;
+      let trend = "";
+      if (prevRuns.length) {
+        const pavg = prevRuns.reduce((a, e) => a + totalOf(e), 0) / prevRuns.length;
+        const diff = Math.round(avg - pavg);
+        trend = Math.abs(diff) < 3 ? " · about the same as before" : diff < 0 ? ` · ${-diff}m faster than the week before` : ` · ${diff}m slower than the week before`;
+      }
+      lines.push(["🌅", `Routine on ${runs.length} of 7 days, usually ${minsShort(Math.round(avg))}`, trend]);
+    } else {
+      lines.push(["🌅", "No routines logged last week", ""]);
+    }
+    lines.push(["✓", `${done.length} task${done.length === 1 ? "" : "s"} done`, lateDone ? ` · ${lateDone} after the due date` : ""]);
+    if (overdue.length) lines.push(["!", `${overdue.length} overdue now`, ` · oldest: ${overdue.sort((a, b) => a.due.localeCompare(b.due))[0].title}`]);
+    lines.push(["→", `This week: ${dueAhead.length} due`, socialAhead ? ` · ${socialAhead} social day${socialAhead > 1 ? "s" : ""}` : ""]);
+    return { thisWeek, lines };
+  }
+  function renderWeeklyReview(mount) {
+    const rv = buildWeeklyReview();
+    if (!rv) return;
+    if (rv.empty) { state.lastReviewWeek = rv.thisWeek; saveState(); return; }
+    const card = document.createElement("div");
+    card.className = "review-card";
+    const h = document.createElement("h4");
+    h.textContent = "Last week";
+    card.appendChild(h);
+    rv.lines.forEach(([ic, main, extra]) => {
+      const row = document.createElement("div");
+      row.className = "review-line";
+      const i = document.createElement("span"); i.className = "ic"; i.textContent = ic;
+      const t = document.createElement("span"); t.textContent = main;
+      const m = document.createElement("span"); m.className = "mut"; m.textContent = extra;
+      t.appendChild(m);
+      row.append(i, t);
+      card.appendChild(row);
+    });
+    const foot = document.createElement("div");
+    foot.className = "review-foot";
+    const ok = document.createElement("button");
+    ok.type = "button";
+    ok.className = "pin-btn";
+    ok.textContent = "Got it";
+    ok.onclick = () => { state.lastReviewWeek = rv.thisWeek; saveState(); renderAll(); };
+    foot.appendChild(ok);
+    card.appendChild(foot);
+    mount.appendChild(card);
+  }
+
   function currentPreset() {
     return state.presets[state.activePreset] || state.presets.school || Object.values(state.presets)[0];
   }
@@ -2345,6 +2421,7 @@
     const tpl = $("dayScheduleTpl").content.cloneNode(true);
     containerEl.appendChild(tpl);
 
+    if (showSequenceCard && !isInlineEmbed) renderWeeklyReview(containerEl.querySelector("#reviewMount"));
     const seqCard = containerEl.querySelector("#seqCardBox");
     if (!showSequenceCard) {
       seqCard.style.display = "none";
@@ -3061,6 +3138,9 @@
 
   async function toggleTaskDone(t) {
     t.done = !t.done;
+    if (t.done) {
+      state.doneLog = (state.doneLog || []).concat([{ date: todayStr, title: t.title, due: t.due || "" }]).slice(-300);
+    }
     if (t.done && reminderEventFor(t)) setTaskReminder(t, "");
     if (t.done) t.doneToday = false;
     t.doneAt = t.done ? new Date().toISOString() : "";
