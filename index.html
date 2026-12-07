@@ -539,7 +539,7 @@
     padding: 8px; border-radius: 9px; cursor: pointer;
   }
   .sheet-tabs button.on { background: var(--surface); color: var(--ink); }
-  .sheet input[type=text], .sheet input[type=time], .sheet input[type=date], .sheet select {
+  .sheet input[type=text], .sheet input[type=time], .sheet input[type=date], .sheet input[type=datetime-local], .sheet select {
     width: 100%; font-size: 16px; padding: 10px 12px; border: 1px solid var(--line);
     border-radius: 11px; background: var(--bg); color: var(--ink); margin-bottom: 10px;
   }
@@ -765,6 +765,7 @@
         <select id="defaultAlertSelect" style="width:auto; max-width:200px; margin-bottom:0; padding:5px 8px; font-size:13px;">
           <option value="default">Calendar default</option>
           <option value="none">None</option>
+          <option value="0">At start time</option>
           <option value="10">10 min before</option>
           <option value="30">30 min before</option>
           <option value="60">1 hour before</option>
@@ -831,7 +832,7 @@
       <button type="button" class="secondary-btn" id="restoreDismissedBtn" style="font-size:13px; color:var(--muted);">Restore Dismissed Calendar Tasks</button>
       <input type="file" id="importFileInput" accept="application/json" style="display:none;">
     </div>
-    <div class="app-version">Today app v3.2 · Dec 6, 2026</div>
+    <div class="app-version">Today app v3.4 · Dec 7, 2026</div>
   </section>
 </main>
 
@@ -989,6 +990,7 @@
         <span class="chip-lbl">Alert</span>
         <button type="button" class="qchip" data-alert="default">Default</button>
         <button type="button" class="qchip" data-alert="none">None</button>
+        <button type="button" class="qchip" data-alert="0">At start</button>
         <button type="button" class="qchip" data-alert="10">10m</button>
         <button type="button" class="qchip" data-alert="30">30m</button>
         <button type="button" class="qchip" data-alert="60">1h</button>
@@ -1031,6 +1033,8 @@
         <button type="button" class="qchip" data-sz="L">L (Multi-day)</button>
         <button type="button" class="qchip" data-sz="XL">XL (Multi-day)</button>
       </div>
+      <label style="display:block; font-size:13px; font-weight:600; color:var(--muted); margin:0 2px 4px;">⏰ Remind me (optional, sent by Google Calendar)</label>
+      <input type="datetime-local" id="tkRemind">
       <div class="chip-row" id="tkRepeatChips">
         <button type="button" class="qchip on" data-tkrep="none">One-time</button>
         <button type="button" class="qchip" data-tkrep="WEEKLY">Weekly Prep</button>
@@ -1278,7 +1282,7 @@
     const dows = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
     const restDays = splitList(R.gymRestDays).map(d => d.slice(0, 3));
     const defaultGym = !restDays.includes(dows[parseDateStr(ds).getDay()]);
-    const dayEvs = (state.events || []).filter(e => e.date === ds);
+    const dayEvs = visibleEvents().filter(e => e.date === ds);
     for (const { left, right } of parseRuleLines(R.rampTriggers)) {
       const key = presetKeyByName(left);
       if (!key) continue;
@@ -1315,12 +1319,13 @@
   // ---------- Google backend (Apps Script) client ----------
   function backendReady() { return Boolean(state.backendUrl && state.backendKey); }
 
-  async function callBackend(action, extra = {}) {
+  async function callBackend(action, extra = {}, keepalive = false) {
     if (!backendReady()) return { ok: false, error: "Not connected" };
     let res;
     try {
       res = await fetch(state.backendUrl, {
         method: "POST",
+        keepalive, // lets the request finish even if you leave the app right away
         // text/plain keeps this a "simple" request, so Apps Script doesn't need CORS preflight
         headers: { "Content-Type": "text/plain;charset=utf-8" },
         body: JSON.stringify(Object.assign({ key: state.backendKey, action }, extra))
@@ -1394,7 +1399,11 @@
     if (rem === "default") r.reminders = { useDefault: true };
     else if (rem === "none") r.reminders = { useDefault: false, overrides: [] };
     else r.reminders = { useDefault: false, overrides: [{ method: "popup", minutes: Number(rem) }] };
-    if (ev.tag) r.extendedProperties = { private: { todayTag: ev.tag } }; // invisible in Google Calendar
+    const priv = {};
+    if (ev.tag) priv.todayTag = ev.tag;
+    if (ev.kind) priv.todayKind = ev.kind;
+    if (ev.taskId) priv.todayTaskId = ev.taskId;
+    if (Object.keys(priv).length) r.extendedProperties = { private: priv }; // invisible in Google Calendar
     return r;
   }
 
@@ -1560,8 +1569,11 @@
     clearTimeout(cloudPushTimer);
     cloudPushTimer = setTimeout(pushCloud, 4000);
   }
-  async function pushCloud() {
-    const r = await callBackend("state.put", { payload: { updatedAt: state.cloudUpdatedAt, data: cloudSnapshot() } });
+  async function pushCloud(keepalive = false) {
+    cloudPushTimer = null;
+    const body = { payload: { updatedAt: state.cloudUpdatedAt, data: cloudSnapshot() } };
+    // keepalive requests are capped at 64 KB; larger saves go out normally
+    const r = await callBackend("state.put", body, keepalive && JSON.stringify(body).length < 60000);
     if (r && r.ok && r.stale && r.cloud) { // another copy saved newer data
       applyCloud(r.cloud);
       saveState();
@@ -1788,7 +1800,7 @@
               id: curDs === startDs ? item.id : `${item.id}_${curDs}`,
               gcalId: item.id,
               calendarId: cal.id,
-              accessRole: cal.accessRole || "reader", readOnly: !cal.writable, reminder: mapReminders(item.reminders), description: item.description || "", tag: (item.extendedProperties && item.extendedProperties.private && item.extendedProperties.private.todayTag) || "",
+              accessRole: cal.accessRole || "reader", readOnly: !cal.writable, reminder: mapReminders(item.reminders), description: item.description || "", tag: (item.extendedProperties && item.extendedProperties.private && item.extendedProperties.private.todayTag) || "", kind: (item.extendedProperties && item.extendedProperties.private && item.extendedProperties.private.todayKind) || "", taskId: (item.extendedProperties && item.extendedProperties.private && item.extendedProperties.private.todayTaskId) || "",
               date: curDs,
               title,
               location,
@@ -1813,7 +1825,7 @@
             id: item.id,
             gcalId: item.id,
             calendarId: cal.id,
-            accessRole: cal.accessRole || "reader", readOnly: !cal.writable, reminder: mapReminders(item.reminders), description: item.description || "", tag: (item.extendedProperties && item.extendedProperties.private && item.extendedProperties.private.todayTag) || "",
+            accessRole: cal.accessRole || "reader", readOnly: !cal.writable, reminder: mapReminders(item.reminders), description: item.description || "", tag: (item.extendedProperties && item.extendedProperties.private && item.extendedProperties.private.todayTag) || "", kind: (item.extendedProperties && item.extendedProperties.private && item.extendedProperties.private.todayKind) || "", taskId: (item.extendedProperties && item.extendedProperties.private && item.extendedProperties.private.todayTaskId) || "",
             date,
             title,
             location,
@@ -2004,7 +2016,7 @@
 
     // Events titled "Task: ..." / "Todo: ..." become tasks automatically (and leave the calendar)
     const converted = new Set(state.convertedEventIds || []);
-    const toConvert = allMappedEvents.filter(e => TASK_PREFIX.test(e.title) && !e.readOnly && !converted.has(e.gcalId || e.id));
+    const toConvert = allMappedEvents.filter(e => e.kind !== "reminder" && TASK_PREFIX.test(e.title) && !e.readOnly && !converted.has(e.gcalId || e.id));
     if (toConvert.length) {
       const seen = new Set();
       toConvert.forEach(e => {
@@ -2142,7 +2154,7 @@
   }
 
   function findNextOpenSlotMins(targetDate, durationMins = 60) {
-    const dayAll = state.events
+    const dayAll = visibleEvents()
       .filter(e => e.date === targetDate && !e.allDay)
       .map(e => ({
         sMin: toMins(e.start),
@@ -2390,6 +2402,7 @@
           preset.startedAt = new Date().toISOString();
           saveState();
           renderAll();
+          postStatusNow();
         };
       } else {
         const step = activeSteps[nextIdx];
@@ -2461,7 +2474,7 @@
         const chk = document.createElement("button");
         chk.type = "button";
         chk.className = "mini-chk";
-        chk.onclick = () => { markStep(preset, step, !step.done); saveState(); renderAll(); };
+        chk.onclick = () => { markStep(preset, step, !step.done); saveState(); renderAll(); postStatusNow(); };
 
         if (editingStepId === step.id) {
           const inp = document.createElement("input");
@@ -2610,6 +2623,7 @@
             markStep(preset, nextStepObj, true);
             saveState();
             renderAll();
+            postStatusNow();
           }
         };
       }
@@ -2621,6 +2635,7 @@
         drawerToggle.textContent = seqDrawerOpen ? "Hide routine settings ▴" : "Routine settings ▾";
       };
       containerEl.querySelector("#resetSeqBtn").onclick = () => {
+        setTimeout(() => postStatusNow(), 50);
         resetRoutine(preset);
         saveState();
         renderAll();
@@ -2663,7 +2678,7 @@
       relevantTasks.forEach(t => uList.appendChild(buildTaskRow(t, bucket(t))));
     }
 
-    const dayAllEvents = state.events.filter(e => e.date === targetDate);
+    const dayAllEvents = visibleEvents().filter(e => e.date === targetDate);
     const alldayEvents = dayAllEvents.filter(e => e.allDay);
     const alldayStrip = containerEl.querySelector("#alldayStrip");
     const adLbl = document.createElement("span");
@@ -2876,7 +2891,7 @@
       const dow = dt.toLocaleDateString(undefined, { weekday: "short" });
       const btn = document.createElement("button");
       btn.type = "button";
-      const hasEv = state.events.some(e => e.date === ds);
+      const hasEv = visibleEvents().some(e => e.date === ds);
       btn.className = "day-btn" + (ds === state.selectedDate ? " active" : "") + (hasEv ? " has-ev" : "");
       btn.innerHTML = `<span class="dow">${ds === todayStr ? "Today" : dow}</span><span class="dom">${dt.getDate()}</span><span class="dot-ind"></span>`;
       btn.onclick = () => {
@@ -2929,7 +2944,7 @@
       hdr.onclick = () => openDay(ds);
       head.appendChild(hdr);
 
-      const dayEvs = state.events.filter(e => e.date === ds);
+      const dayEvs = visibleEvents().filter(e => e.date === ds);
       const adCell = document.createElement("div");
       adCell.className = "wk-ad-cell";
       dayEvs.filter(e => e.allDay).forEach(ev => {
@@ -3016,7 +3031,7 @@
       const pills = document.createElement("div");
       pills.className = "m-pills";
 
-      const dayEvs = state.events.filter(e => e.date === ds);
+      const dayEvs = visibleEvents().filter(e => e.date === ds);
       const dayTasks = state.tasks.filter(t => !t.done && !t.doneToday && t.due === ds);
 
       const combined = [
@@ -3046,6 +3061,7 @@
 
   async function toggleTaskDone(t) {
     t.done = !t.done;
+    if (t.done && reminderEventFor(t)) setTaskReminder(t, "");
     if (t.done) t.doneToday = false;
     t.doneAt = t.done ? new Date().toISOString() : "";
     if (t.isAuto) {
@@ -3115,6 +3131,12 @@
     const repTag = (t.repeat && t.repeat !== "none") ? ` - ${t.repeat === "DAILY" ? "Daily" : "Weekly"}` : "";
     szSpan.textContent = `${SIZE_LABEL[t.size]} - ${CAT_LABEL[t.category]}${repTag}`;
     meta.appendChild(szSpan);
+    const remAt = taskReminderAt(t);
+    if (remAt && !t.done) {
+      const rSpan = document.createElement("span");
+      rSpan.textContent = `⏰ ${fmtReminder(remAt)}`;
+      meta.appendChild(rSpan);
+    }
     if (t.done && t.totalMs) {
       const tkSpan = document.createElement("span");
       tkSpan.textContent = `took ${fmtMs(t.totalMs)}`;
@@ -3226,6 +3248,7 @@
     delBtn.textContent = "Delete";
     delBtn.onclick = () => {
       captureUndoSnapshot("Deleted task");
+      if (reminderEventFor(t)) setTaskReminder(t, "");
       if (t.isAuto && !state.dismissedAutoIds.includes(t.id)) {
         state.dismissedAutoIds.push(t.id);
       }
@@ -3243,9 +3266,35 @@
       hideBtn.onclick = () => toggleTaskDoneToday(t);
       ctrlsRow2.appendChild(hideBtn);
     }
+    // Reminder (Google Calendar sends the notification)
+    const remRow = document.createElement("div");
+    remRow.className = "drawer-controls";
+    const remLbl = document.createElement("span");
+    remLbl.textContent = "⏰ Remind";
+    remLbl.style.cssText = "font-size:13px; font-weight:600; color:var(--muted);";
+    const remInp = document.createElement("input");
+    remInp.type = "datetime-local";
+    remInp.value = taskReminderAt(t);
+    remInp.style.cssText = "font-size:14px; padding:6px 8px; border:1px solid var(--line); border-radius:9px; background:var(--surface); color:var(--ink);";
+    const remQuick = (label, fn) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "reset-tm-btn";
+      b.textContent = label;
+      b.onclick = () => { const v = fn(); setTaskReminder(t, v); saveState(v ? `Reminder set: ${fmtReminder(v)}` : "Reminder removed"); renderAll(); syncNow(true); };
+      return b;
+    };
+    remInp.onchange = () => { setTaskReminder(t, remInp.value); saveState(remInp.value ? `Reminder set: ${fmtReminder(remInp.value)}` : "Reminder removed"); renderAll(); syncNow(true); };
+    remRow.append(remLbl, remInp,
+      remQuick("In 1h", () => { const d = new Date(Date.now() + 3600000); d.setMinutes(Math.ceil(d.getMinutes() / 5) * 5, 0, 0); return `${localDateStr(d)}T${localTimeStr(d)}`; }),
+      remQuick("Tmrw 9am", () => `${addDaysStr(todayStr, 1)}T09:00`));
+    if (taskReminderAt(t)) remRow.append(remQuick("Clear", () => ""));
+    if (!t.done) drawer.appendChild(remRow);
+
     ctrls.append(dueInp, catSel, seg, pinBtn);
     ctrlsRow2.append(repSel, delBtn);
     drawer.append(titleInp, notes, ctrls, ctrlsRow2);
+    if (!t.done && remRow.parentNode === drawer) drawer.appendChild(remRow); // keep reminder row last
     row.appendChild(drawer);
     return row;
   }
@@ -3596,6 +3645,42 @@
     if (q.repeat !== "none") bits.push(q.repeat.toLowerCase());
     if (q.kind === "event" && (q.tag ? q.tag === "social" : isSocialTitle(q.title))) bits.push("social");
     return bits.join(" · ");
+  }
+
+  // ---------- Task reminders (sent by Google Calendar) ----------
+  // A task reminder is a small hidden Google Calendar event at the reminder time with an alert.
+  // The app never shows it; it exists only so Google Calendar sends the notification.
+  function visibleEvents() { return (state.events || []).filter(e => e.kind !== "reminder"); }
+  function reminderEventFor(t) { return (state.events || []).find(e => e.kind === "reminder" && e.taskId === t.id); }
+  function taskReminderAt(t) {
+    const ev = reminderEventFor(t);
+    return ev ? `${ev.date}T${ev.start}` : "";
+  }
+  function setTaskReminder(t, when) { // when = "YYYY-MM-DDTHH:MM" or "" to clear
+    const ev = reminderEventFor(t);
+    if (!when) { if (ev) removeEventEverywhere(ev); return; }
+    const date = when.slice(0, 10), start = when.slice(11, 16);
+    const endM = toMins(start) + 15;
+    const end = endM >= 24 * 60 ? "00:00" : fromMins(endM);
+    const title = `⏰ ${t.title}`;
+    if (ev) {
+      Object.assign(ev, { date, start, end, title });
+      if (ev.gcalId) queueEventPatch(ev); else queueEventInsert(ev);
+    } else {
+      const nev = {
+        id: "e_" + Date.now() + "_r", date, start, end, title, location: "", commuteMins: 0, commuteMode: "0",
+        allDay: false, cal: "personal", repeat: "none", reminder: "0", tag: "none", kind: "reminder", taskId: t.id
+      };
+      state.events.push(nev);
+      queueEventInsert(nev);
+    }
+  }
+  function fmtReminder(when) {
+    if (!when) return "";
+    const d = parseDateStr(when.slice(0, 10));
+    const day = when.slice(0, 10) === todayStr ? "Today" : when.slice(0, 10) === addDaysStr(todayStr, 1) ? "Tomorrow"
+      : d.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
+    return `${day} ${fmt12(when.slice(11, 16))}`;
   }
 
   // ---------- Event -> Task ----------
@@ -3953,6 +4038,7 @@
     const title = $("tkTitle").value.trim();
     if (!title) return;
     const t = createTaskLocal({ title, due: $("tkDue").value || "", size: selectedTkSize, category: $("tkCat").value, repeat: selectedTkRepeat });
+    if ($("tkRemind").value) { setTaskReminder(t, $("tkRemind").value); $("tkRemind").value = ""; }
     $("addSheet").classList.remove("open");
     await afterTaskAdded(t);
   };
@@ -4149,7 +4235,7 @@
       // Dates with something due (open tasks, incl. ones made from all-day deadline events) - for the widget's month
       socialDates: (() => {
         const lo = addDaysStr(todayStr, -31), hi = addDaysStr(todayStr, 62);
-        return [...new Set((state.events || [])
+        return [...new Set(visibleEvents()
           .filter(e => e.date >= lo && e.date <= hi && isSocialEvent(e))
           .map(e => e.date))].sort();
       })(),
@@ -4162,6 +4248,25 @@
         .map(t => ({ title: t.title, due: t.due || "", overdue: Boolean(t.due && t.due < todayStr) }))
     };
   }
+  async function postStatusNow(keepalive = false) {
+    if (!backendReady()) return;
+    clearTimeout(statusTimer);
+    const st = buildStatus();
+    const json = JSON.stringify(st);
+    if (json === lastStatusJson) return;
+    lastStatusJson = json;
+    const r = await callBackend("status", { status: Object.assign({ updatedAt: new Date().toISOString() }, st) }, keepalive);
+    if (!r || !r.ok) lastStatusJson = "";
+  }
+  // Leaving the app: send anything still waiting, before iPhone pauses the page
+  function flushPending() {
+    if (!backendReady()) return;
+    postStatusNow(true);
+    if (cloudPushTimer) { clearTimeout(cloudPushTimer); cloudPushTimer = null; pushCloud(true); }
+  }
+  document.addEventListener("visibilitychange", () => { if (document.hidden) flushPending(); });
+  window.addEventListener("pagehide", flushPending);
+
   function postStatusSoon() {
     if (!backendReady()) return;
     clearTimeout(statusTimer);
