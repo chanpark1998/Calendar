@@ -534,6 +534,8 @@
   }
   .sheet-handle { width: 36px; height: 4px; border-radius: 2px; background: var(--line); margin: 0 auto 12px; }
   .sheet-tabs { display: grid; grid-template-columns: 1fr 1fr; background: var(--chip); border-radius: 11px; padding: 3px; margin-bottom: 12px; }
+  .scope-tabs { margin: 2px 0 10px; }
+  .scope-tabs button { font-size: 13px; }
   .sheet-tabs button {
     border: 0; background: transparent; color: var(--muted); font-size: 14px; font-weight: 600;
     padding: 8px; border-radius: 9px; cursor: pointer;
@@ -874,7 +876,7 @@
       <button type="button" class="secondary-btn" id="restoreDismissedBtn" style="font-size:13px; color:var(--muted);">Restore Dismissed Calendar Tasks</button>
       <input type="file" id="importFileInput" accept="application/json" style="display:none;">
     </div>
-    <div class="app-version">Today app v4.1 · Dec 7, 2026</div>
+    <div class="app-version">Today app v4.2 · Dec 7, 2026</div>
   </section>
 </main>
 
@@ -1045,6 +1047,10 @@
         </div>
         <label class="switch-row"><input type="checkbox" id="evSocialChk"> Social event <span id="evTagHint" class="hint"></span></label>
       </details>
+      <div class="sheet-tabs scope-tabs" id="evScopeRow" style="display:none;">
+        <button type="button" data-scope="one" class="on">Only this event</button>
+        <button type="button" data-scope="following">This &amp; all after</button>
+      </div>
       <div style="display:flex; gap:8px; margin-top:4px;">
         <button type="submit" class="primary-submit" id="evSubmitBtn">Save</button>
         <button type="button" class="primary-submit" id="evToTaskBtn" style="background:var(--chip); color:var(--ink); display:none; width:auto; padding:12px 14px;">→ Task</button>
@@ -1234,6 +1240,7 @@
   let selectedEvDur = 60;
   let selectedEvRepeat = "none";
   let selectedEvCommute = "auto";
+  let selectedEvScope = "one";
   let selectedTkSize = "M";
   let selectedTkRepeat = "none";
   let doneOpen = false;
@@ -1471,6 +1478,11 @@
         } else if (op.type === "event.delete") {
           if (!op.eventId) return;
           out.push({ opId: op.opId, type: op.type, calendarId: op.calendarId || "primary", eventId: op.eventId });
+        } else if (op.type === "event.patchFollowing") {
+          if (!ev || !op.eventId) return;
+          out.push({ opId: op.opId, type: op.type, calendarId: op.calendarId || "primary", eventId: op.eventId, recurringEventId: op.seriesId, resource: buildEventResource(ev) });
+        } else if (op.type === "event.deleteFollowing") {
+          out.push({ opId: op.opId, type: op.type, calendarId: op.calendarId || "primary", eventId: op.eventId, recurringEventId: op.seriesId });
         }
       } else {
         const t = state.tasks.find(x => x.id === op.localId);
@@ -1521,7 +1533,7 @@
           ev.syncState = "failed";
           ev.syncError = r.error || "Rejected by Google";
           failures.push(ev.title);
-        } else if (op.type === "event.patch" && ev) {
+        } else if ((op.type === "event.patch" || op.type === "event.patchFollowing") && ev) {
           ev.syncState = "synced"; // fall back to Google's version on this sync
           failures.push(ev.title);
         } else if (t) {
@@ -1847,6 +1859,7 @@
               id: curDs === startDs ? item.id : `${item.id}_${curDs}`,
               gcalId: item.id,
               calendarId: cal.id,
+              seriesId: item.recurringEventId || "",
               accessRole: cal.accessRole || "reader", readOnly: !cal.writable, reminder: mapReminders(item.reminders), description: item.description || "", tag: (item.extendedProperties && item.extendedProperties.private && item.extendedProperties.private.todayTag) || "", kind: (item.extendedProperties && item.extendedProperties.private && item.extendedProperties.private.todayKind) || "", taskId: (item.extendedProperties && item.extendedProperties.private && item.extendedProperties.private.todayTaskId) || "",
               date: curDs,
               title,
@@ -1872,6 +1885,7 @@
             id: item.id,
             gcalId: item.id,
             calendarId: cal.id,
+            seriesId: item.recurringEventId || "",
             accessRole: cal.accessRole || "reader", readOnly: !cal.writable, reminder: mapReminders(item.reminders), description: item.description || "", tag: (item.extendedProperties && item.extendedProperties.private && item.extendedProperties.private.todayTag) || "", kind: (item.extendedProperties && item.extendedProperties.private && item.extendedProperties.private.todayKind) || "", taskId: (item.extendedProperties && item.extendedProperties.private && item.extendedProperties.private.todayTaskId) || "",
             date,
             title,
@@ -4258,6 +4272,8 @@
     $("evSubmitBtn").textContent = ev ? (stored && stored.syncState === "failed" ? "Retry Save" : "Update") : "Save";
     $("evDeleteBtn").style.display = ev && !readOnly ? "block" : "none";
     $("evToTaskBtn").style.display = ev && !readOnly ? "block" : "none";
+    setScope("one");
+    $("evScopeRow").style.display = stored && stored.seriesId && stored.gcalId && !readOnly ? "grid" : "none";
     $("addSheet").classList.add("open");
   }
 
@@ -4307,6 +4323,22 @@
     else toast(`${kind} saved to Google`);
   }
 
+  function setScope(v) {
+    selectedEvScope = v;
+    document.querySelectorAll("#evScopeRow button").forEach(b => b.classList.toggle("on", b.dataset.scope === v));
+  }
+  document.querySelectorAll("#evScopeRow button").forEach(b => { b.onclick = () => setScope(b.dataset.scope); });
+  // Later copies of the same repeating event that are already on this phone
+  function laterInSeries(target, fromDate) {
+    return state.events.filter(x => x !== target && x.seriesId && x.seriesId === target.seriesId
+      && x.calendarId === target.calendarId && x.date > fromDate);
+  }
+  function queueSeriesOp(target, type) {
+    dropOps(target.id, ["event.patch", "event.patchFollowing"]);
+    target.syncState = "pending";
+    state.outbox.push({ opId: newOpId(), type, localId: target.id, calendarId: target.calendarId || "primary", eventId: target.gcalId, seriesId: target.seriesId });
+  }
+
   $("formEvent").onsubmit = async (e) => {
     e.preventDefault();
     const title = $("evTitle").value.trim();
@@ -4327,8 +4359,19 @@
       if (!target) return;
       if (target.readOnly) { toast("That calendar is view-only"); return; }
       if (target.gcalId) state.eventCommuteOverrides[target.gcalId] = selectedEvCommute;
-      Object.assign(target, { date: targetDate, title, location, commuteMins, commuteMode: selectedEvCommute, allDay: editingAllDay, start, end, cal, reminder: selectedEvAlert, tag: selectedEvTag });
-      if (target.gcalId) queueEventPatch(target);
+      const oldDate = target.date;
+      const following = selectedEvScope === "following" && target.seriesId && target.gcalId;
+      const changes = { title, location, commuteMins, commuteMode: selectedEvCommute, allDay: editingAllDay, start, end, cal, reminder: selectedEvAlert, tag: selectedEvTag };
+      Object.assign(target, changes, { date: targetDate });
+      if (following) {
+        // Show the change on the later copies right away; Google sends the real ones on the next sync
+        const shift = Math.round((parseDateStr(targetDate) - parseDateStr(oldDate)) / 864e5);
+        laterInSeries(target, oldDate).forEach(x => {
+          Object.assign(x, changes, { date: addDaysStr(x.date, shift) });
+          if (x.gcalId) state.eventCommuteOverrides[x.gcalId] = selectedEvCommute;
+        });
+        queueSeriesOp(target, "event.patchFollowing");
+      } else if (target.gcalId) queueEventPatch(target);
       else queueEventInsert(target); // never reached Google (pending or failed): try again
       localId = target.id;
     } else {
@@ -4372,22 +4415,33 @@
     if (target.readOnly) { toast("That calendar is view-only"); return; }
     const before = { events: JSON.parse(JSON.stringify(state.events)), outbox: JSON.parse(JSON.stringify(state.outbox)) };
     const outboxBefore = new Set(state.outbox.map(o => o.opId));
-    queueEventDelete(target);
+    const following = selectedEvScope === "following" && target.seriesId && target.gcalId;
+    let gone = new Set();
+    if (following) {
+      gone = new Set(laterInSeries(target, target.date).map(x => x.id));
+      laterInSeries(target, target.date).forEach(x => dropOps(x.id));
+      dropOps(target.id);
+      state.outbox.push({ opId: newOpId(), type: "event.deleteFollowing", localId: target.id, calendarId: target.calendarId || "primary", eventId: target.gcalId, seriesId: target.seriesId });
+    } else {
+      queueEventDelete(target);
+    }
     const newOpIds = state.outbox.filter(o => !outboxBefore.has(o.opId)).map(o => o.opId);
-    // Remove every day of a multi-day event
-    state.events = state.events.filter(x => x.id !== target.id && !(target.gcalId && x.gcalId === target.gcalId));
+    // Remove every day of a multi-day event (and, for "all after", the later repeats)
+    state.events = state.events.filter(x => x.id !== target.id && !gone.has(x.id) && !(target.gcalId && x.gcalId === target.gcalId));
     saveState();
     $("addSheet").classList.remove("open");
     renderAll();
     // Wait 5 seconds before telling Google, so Undo is clean
     const timer = setTimeout(() => { if (pendingCount()) syncNow(true); }, 5200);
-    toast("Event deleted", () => {
+    toast(following ? "Deleted this and all after" : "Event deleted", () => {
       clearTimeout(timer);
       const stillQueued = newOpIds.every(id => state.outbox.some(o => o.opId === id) && !inFlightOpIds.has(id));
       if (stillQueued) {
         state.events = before.events;
         state.outbox = before.outbox;
         saveState("Restored");
+      } else if (following) {
+        toast("Already removed on Google - add the repeating event again to undo");
       } else {
         // Already deleted on Google: put it back as a new event
         const copy = Object.assign({}, target, { id: "e_" + Date.now(), gcalId: "", calendarId: "", syncState: "", readOnly: false, repeat: "none" });
