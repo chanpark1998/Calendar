@@ -140,6 +140,7 @@
     padding: 12px 14px; margin-bottom: 12px;
   }
   .seq-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 8px; flex-wrap: wrap; }
+  .seq-badge.ended { background: rgba(232, 160, 80, 0.16); color: #e8a050; }
   .seq-badge {
     font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em;
     color: var(--sage); background: var(--sage-soft); padding: 3px 8px; border-radius: 6px;
@@ -164,6 +165,16 @@
     font-size: 14px; font-weight: 600; padding: 9px 14px; border-radius: 11px; cursor: pointer;
   }
   .seq-done-btn.all-done { background: var(--ok); }
+  #endSeqBtn { margin-right: 14px; }
+  .seq-end-panel { margin-top: 10px; padding: 12px; border-radius: 14px; background: var(--card2, rgba(255,255,255,0.04)); border: 1px solid var(--line); }
+  .seq-end-q { font-size: 13px; font-weight: 700; margin-bottom: 8px; }
+  .seq-end-q span { font-weight: 500; color: var(--muted); }
+  .seq-end-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+  .seq-end-chips button { font: inherit; font-size: 12px; padding: 6px 10px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--text); }
+  .seq-end-chips button.on { background: var(--sage); color: #10140f; border-color: var(--sage); font-weight: 700; }
+  #seqEndReason { width: 100%; box-sizing: border-box; font-size: 14px; padding: 9px 11px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--text); }
+  .seq-end-btns { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; }
+  .seq-end-go { font: inherit; font-weight: 700; font-size: 13px; padding: 8px 14px; border-radius: 10px; border: 0; background: var(--danger, #e8705f); color: #fff; }
   .seq-foot {
     display: flex; justify-content: space-between; align-items: center;
     margin-top: 8px; padding-top: 7px; border-top: 1px solid var(--line); font-size: 12px;
@@ -876,7 +887,7 @@
       <button type="button" class="secondary-btn" id="restoreDismissedBtn" style="font-size:13px; color:var(--muted);">Restore Dismissed Calendar Tasks</button>
       <input type="file" id="importFileInput" accept="application/json" style="display:none;">
     </div>
-    <div class="app-version">Today app v4.4 · Dec 7, 2026</div>
+    <div class="app-version">Today app v4.5 · Dec 7, 2026</div>
   </section>
 </main>
 
@@ -897,7 +908,19 @@
     </div>
     <div class="seq-foot">
       <button type="button" class="text-link" id="toggleSeqDrawer">Routine settings ▾</button>
-      <button type="button" class="text-link" id="resetSeqBtn">Reset</button>
+      <span>
+        <button type="button" class="text-link" id="endSeqBtn">End early</button>
+        <button type="button" class="text-link" id="resetSeqBtn">Reset</button>
+      </span>
+    </div>
+    <div class="seq-end-panel" id="seqEndPanel" style="display:none;">
+      <div class="seq-end-q">What happened? <span>(optional)</span></div>
+      <div class="seq-end-chips" id="seqEndChips"></div>
+      <input type="text" id="seqEndReason" placeholder="Or type a reason" maxlength="80">
+      <div class="seq-end-btns">
+        <button type="button" class="seq-end-go" id="seqEndConfirm">End routine</button>
+        <button type="button" class="text-link" id="seqEndCancel">Cancel</button>
+      </div>
     </div>
     <div class="seq-drawer" id="seqDrawer">
       <div class="preset-row" id="seqQuickPresetRow"></div>
@@ -1245,6 +1268,7 @@
   let selectedTkRepeat = "none";
   let doneOpen = false;
   let seqDrawerOpen = false;
+  let seqEndOpen = false, seqEndReason = "";
   let urgentOpen = false;
   let tickInterval = null;
   let syncInFlight = false;
@@ -1600,7 +1624,7 @@
     "presets", "activePreset", "includeGym", "rampLog", "rules", "defaultReminder", "theme",
     "autoRampSwitch", "syncSeqToGcal", "schoolCalendarId", "workCalendarId", "eventCommuteOverrides",
     "completedAutoIds", "dismissedAutoIds", "tasks", "lastActiveDate", "lastRampAutoDate",
-    "rampAutoPreset", "rampAutoReason", "convertedEventIds", "doneLog", "lastReviewWeek"
+    "rampAutoPreset", "rampAutoReason", "convertedEventIds", "doneLog", "lastReviewWeek", "rampEnds"
   ];
   function cloudSnapshot() {
     const o = {};
@@ -2589,7 +2613,7 @@
     return a == null ? DEFAULT_STEP_MINS : a;
   }
   function avgRoutineTotal(presetKey) {
-    const days = (state.rampLog || []).filter(e => e.preset === presetKey).slice(-14);
+    const days = (state.rampLog || []).filter(e => e.preset === presetKey && !e.endedEarly).slice(-14);
     if (!days.length) return null;
     return days.reduce((a, e) => a + e.steps.reduce((x, st) => x + st.mins, 0), 0) / days.length;
   }
@@ -2601,16 +2625,42 @@
       .map(st => ({ id: st.id, text: st.text, mins: Math.round(durs[st.id] / 60000) }));
     if (!steps.length) return;
     state.rampLog = (state.rampLog || []).filter(e => !(e.date === dateStr && e.preset === presetKey));
-    state.rampLog.push({ date: dateStr, preset: presetKey, startedAt: preset.startedAt, steps });
+    const entry = { date: dateStr, preset: presetKey, startedAt: preset.startedAt, steps };
+    if (preset.endedAt) entry.endedEarly = true;
+    state.rampLog.push(entry);
     if (state.rampLog.length > 150) state.rampLog = state.rampLog.slice(-150);
   }
+  function endedToday(preset) {
+    return Boolean(preset.endedAt) && localDateStr(new Date(preset.endedAt)) === todayStr;
+  }
+  const END_REASONS = ["Ran late", "Plans changed", "Low energy", "Something came up"];
+  function endRoutineEarly(presetKey, preset, reason) {
+    const nowIso = new Date().toISOString();
+    if (!startedToday(preset)) preset.startedAt = nowIso;
+    preset.endedAt = nowIso;
+    preset.endReason = reason || "";
+    const steps = effectiveStepsForPreset(preset);
+    state.rampEnds = (state.rampEnds || []).filter(e => !(e.date === todayStr && e.preset === presetKey));
+    state.rampEnds.push({
+      date: todayStr, preset: presetKey, reason: preset.endReason,
+      done: steps.filter(st => st.done).length, total: steps.length,
+      skipped: steps.filter(st => !st.done).map(st => st.text)
+    });
+    if (state.rampEnds.length > 120) state.rampEnds = state.rampEnds.slice(-120);
+  }
+  function resumeRoutine(presetKey, preset) {
+    preset.endedAt = ""; preset.endReason = "";
+    state.rampEnds = (state.rampEnds || []).filter(e => !(e.date === todayStr && e.preset === presetKey));
+  }
   function resetRoutine(preset) {
+    preset.endedAt = ""; preset.endReason = "";
     preset.startedAt = "";
     preset.steps.forEach(st => { st.done = false; st.doneAt = ""; });
   }
   function markStep(preset, step, done) {
     const nowIso = new Date().toISOString();
     if (done) {
+      if (endedToday(preset)) resumeRoutine(state.activePreset, preset);
       if (!startedToday(preset)) preset.startedAt = nowIso;
       step.done = true;
       step.doneAt = nowIso;
@@ -2632,11 +2682,13 @@
     if (startedToday(preset)) {
       const sMin = toLocalMins(Date.parse(preset.startedAt));
       const lastMins = toLocalMins(lastMarkMs(preset));
-      const finished = remaining.length === 0;
-      let eMin = finished ? lastMins : Math.max(lastMins + remainingEst, nowMins + 1);
+      const ended = remaining.length > 0 && endedToday(preset);
+      const finished = remaining.length === 0 || ended;
+      const endMins = ended ? toLocalMins(Date.parse(preset.endedAt)) : lastMins;
+      let eMin = finished ? endMins : Math.max(lastMins + remainingEst, nowMins + 1);
       eMin = Math.min(Math.max(eMin, sMin + 5), 24 * 60);
-      const took = finished ? msShort(lastMarkMs(preset) - Date.parse(preset.startedAt)) : "";
-      return { sMin, eMin, title: finished ? `Routine done · took ${took}` : `Routine (in progress)` };
+      const took = finished ? msShort((ended ? Date.parse(preset.endedAt) : lastMarkMs(preset)) - Date.parse(preset.startedAt)) : "";
+      return { sMin, eMin, title: ended ? `Routine ended early · ${steps.length - remaining.length} of ${steps.length}` : finished ? `Routine done · took ${took}` : `Routine (in progress)` };
     }
     const sMin = toMins(preset.launchTime);
     const total = Math.round(steps.reduce((a, st) => a + estStepMins(key, st), 0)) || 30;
@@ -2652,15 +2704,18 @@
     const prevFrom = addDaysStr(thisWeek, -14), prevTo = addDaysStr(thisWeek, -8);
     const inRange = (d, a, b) => d >= a && d <= b;
     const totalOf = e => e.steps.reduce((x, st) => x + (st.mins || 0), 0);
-    const runs = (state.rampLog || []).filter(e => inRange(e.date, from, to));
-    const prevRuns = (state.rampLog || []).filter(e => inRange(e.date, prevFrom, prevTo));
+    const allRuns = (state.rampLog || []).filter(e => inRange(e.date, from, to));
+    const runs = allRuns.filter(e => !e.endedEarly);
+    const prevRuns = (state.rampLog || []).filter(e => inRange(e.date, prevFrom, prevTo) && !e.endedEarly);
+    const ends = (state.rampEnds || []).filter(e => inRange(e.date, from, to));
+    const prevEnds = (state.rampEnds || []).filter(e => inRange(e.date, prevFrom, prevTo));
     const done = (state.doneLog || []).filter(e => inRange(e.date, from, to));
     const lateDone = done.filter(e => e.due && e.due < e.date).length;
     const overdue = state.tasks.filter(t => !t.done && t.due && t.due < todayStr);
     const nextTo = addDaysStr(todayStr, 6);
     const dueAhead = state.tasks.filter(t => !t.done && t.due && inRange(t.due, todayStr, nextTo));
     const socialAhead = new Set(visibleEvents().filter(e => inRange(e.date, todayStr, nextTo) && isSocialEvent(e)).map(e => e.date)).size;
-    if (!runs.length && !done.length) return { thisWeek, empty: true }; // nothing to say yet
+    if (!runs.length && !done.length && !ends.length) return { thisWeek, empty: true }; // nothing to say yet
     const lines = [];
     if (runs.length) {
       const avg = runs.reduce((a, e) => a + totalOf(e), 0) / runs.length;
@@ -2670,9 +2725,24 @@
         const diff = Math.round(avg - pavg);
         trend = Math.abs(diff) < 3 ? " · about the same as before" : diff < 0 ? ` · ${-diff}m faster than the week before` : ` · ${diff}m slower than the week before`;
       }
-      lines.push(["🌅", `Routine on ${runs.length} of 7 days, usually ${minsShort(Math.round(avg))}`, trend]);
-    } else {
+      lines.push(["🌅", `Routine finished on ${runs.length} of 7 days, usually ${minsShort(Math.round(avg))}`, trend]);
+    } else if (!ends.length) {
       lines.push(["🌅", "No routines logged last week", ""]);
+    }
+    if (ends.length) {
+      const top = (arr) => {
+        const c = {};
+        arr.filter(Boolean).forEach(x => { c[x] = (c[x] || 0) + 1; });
+        const best = Object.entries(c).sort((a, b) => b[1] - a[1])[0];
+        return best && best[1] >= 1 ? best : null;
+      };
+      const reason = top(ends.map(e => e.reason));
+      const skippedStep = top(ends.flatMap(e => e.skipped || []));
+      const bits = [];
+      if (reason) bits.push(`mostly “${reason[0]}”`);
+      if (skippedStep && skippedStep[1] >= 2) bits.push(`${skippedStep[0]} missed ${skippedStep[1]}×`);
+      if (prevEnds.length) bits.push(ends.length > prevEnds.length ? `up from ${prevEnds.length}` : ends.length < prevEnds.length ? `down from ${prevEnds.length}` : "same as the week before");
+      lines.push(["◐", `Ended early or skipped ${ends.length}×`, bits.length ? " · " + bits.join(" · ") : ""]);
     }
     lines.push(["✓", `${done.length} task${done.length === 1 ? "" : "s"} done`, lateDone ? ` · ${lateDone} after the due date` : ""]);
     if (overdue.length) lines.push(["!", `${overdue.length} overdue now`, ` · oldest: ${overdue.sort((a, b) => a.due.localeCompare(b.due))[0].title}`]);
@@ -2761,6 +2831,19 @@
         titleEl.textContent = "No steps in this ramp";
         nextEl.textContent = "Open 'Routine settings' to add steps";
         doneBtnEl.style.display = "none";
+      } else if (nextIdx !== -1 && endedToday(preset)) {
+        const doneN = activeSteps.filter(st => st.done).length;
+        badgeEl.textContent = "Ended early";
+        badgeEl.classList.add("ended");
+        titleEl.textContent = `${doneN} of ${total} done` + (preset.endReason ? ` · ${preset.endReason}` : "");
+        nextEl.textContent = `${timeOfIso(preset.startedAt)} - ${timeOfIso(preset.endedAt)} · not counted in your usual times`;
+        doneBtnEl.textContent = "Resume";
+        doneBtnEl.onclick = () => {
+          resumeRoutine(presetKey, preset);
+          saveState();
+          renderAll();
+          postStatusNow();
+        };
       } else if (nextIdx === -1) {
         const tookMs = isStarted ? lastMarkMs(preset) - Date.parse(preset.startedAt) : 0;
         const avgTotal = avgRoutineTotal(presetKey);
@@ -3014,6 +3097,43 @@
         drawer.classList.toggle("open", seqDrawerOpen);
         drawerToggle.textContent = seqDrawerOpen ? "Hide routine settings ▴" : "Routine settings ▾";
       };
+      const endBtn = containerEl.querySelector("#endSeqBtn");
+      const endPanel = containerEl.querySelector("#seqEndPanel");
+      const canEnd = total > 0 && nextIdx !== -1 && !endedToday(preset);
+      endBtn.style.display = canEnd ? "" : "none";
+      endBtn.textContent = isStarted ? "End early" : "Skip today";
+      endPanel.style.display = canEnd && seqEndOpen ? "block" : "none";
+      endBtn.onclick = () => { seqEndOpen = !seqEndOpen; seqEndReason = ""; renderAll(); };
+      if (canEnd && seqEndOpen) {
+        const chips = containerEl.querySelector("#seqEndChips");
+        const inp = containerEl.querySelector("#seqEndReason");
+        inp.value = END_REASONS.includes(seqEndReason) ? "" : seqEndReason;
+        END_REASONS.forEach(rsn => {
+          const b = document.createElement("button");
+          b.type = "button";
+          b.textContent = rsn;
+          b.classList.toggle("on", seqEndReason === rsn);
+          b.onclick = () => {
+            seqEndReason = seqEndReason === rsn ? "" : rsn;
+            inp.value = "";
+            chips.querySelectorAll("button").forEach(x => x.classList.toggle("on", x.textContent === seqEndReason));
+          };
+          chips.appendChild(b);
+        });
+        inp.oninput = () => {
+          seqEndReason = inp.value;
+          chips.querySelectorAll("button").forEach(x => x.classList.remove("on"));
+        };
+        containerEl.querySelector("#seqEndConfirm").textContent = isStarted ? "End routine" : "Skip today";
+        containerEl.querySelector("#seqEndConfirm").onclick = () => {
+          endRoutineEarly(presetKey, preset, seqEndReason.trim());
+          seqEndOpen = false; seqEndReason = "";
+          saveState(isStarted ? "Routine ended early" : "Routine skipped today");
+          renderAll();
+          postStatusNow();
+        };
+        containerEl.querySelector("#seqEndCancel").onclick = () => { seqEndOpen = false; seqEndReason = ""; renderAll(); };
+      }
       containerEl.querySelector("#resetSeqBtn").onclick = () => {
         setTimeout(() => postStatusNow(), 50);
         resetRoutine(preset);
@@ -4697,10 +4817,14 @@
         name: preset.name,
         total: steps.length,
         done: steps.filter(st => st.done).length,
-        current: nextStep ? nextStep.text : "",
+        current: nextStep && !endedToday(preset) ? nextStep.text : "",
         startedAt: started ? preset.startedAt : "",
-        stepSince: started && nextStep ? new Date(lastMarkMs(preset)).toISOString() : "",
-        finishedMins: started && !nextStep ? Math.round((lastMarkMs(preset) - Date.parse(preset.startedAt)) / 60000) : null,
+        stepSince: started && nextStep && !endedToday(preset) ? new Date(lastMarkMs(preset)).toISOString() : "",
+        finishedMins: started && endedToday(preset) && nextStep
+          ? Math.round((Date.parse(preset.endedAt) - Date.parse(preset.startedAt)) / 60000)
+          : started && !nextStep ? Math.round((lastMarkMs(preset) - Date.parse(preset.startedAt)) / 60000) : null,
+        endedEarly: Boolean(nextStep && endedToday(preset)),
+        endReason: nextStep && endedToday(preset) ? (preset.endReason || "") : "",
         launchTime: preset.launchTime,
         usualMins: Math.round(steps.reduce((a, st) => a + estStepMins(routineKey, st), 0))
       },
