@@ -602,6 +602,12 @@
     width: 100%; font-size: 15px; padding: 10px 12px; border: 1px solid var(--line);
     border-radius: 11px; background: var(--bg); color: var(--ink); margin-bottom: 10px;
   }
+  .places-status { margin-top: 8px; display: grid; gap: 6px; }
+  .place-row { font-size: 12px; line-height: 1.35; color: var(--muted); }
+  .place-row b { color: var(--text); font-weight: 700; }
+  .place-row.err b { color: var(--danger, #ff6b5e); }
+  .drive-hint { font-size: 12px; color: var(--muted); margin: -4px 2px 8px; min-height: 0; }
+  .drive-hint:empty { display: none; }
   .rule-lbl { display: block; font-size: 13px; font-weight: 700; margin: 10px 0 4px; }
   .rule-lbl span { display: block; font-size: 11px; font-weight: 500; color: var(--muted); margin-top: 1px; }
   .settings-card textarea.rule-box {
@@ -632,6 +638,17 @@
   .review-line .ic { flex: none; width: 18px; text-align: center; }
   .review-line .mut { color: var(--muted); }
   .review-foot { display: flex; justify-content: flex-end; margin-top: 8px; }
+  .date-row { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: center; margin-bottom: 10px; }
+  .date-row input[type=date] { margin-bottom: 0 !important; }
+  .date-row .qchip { padding: 10px 12px; }
+  .opt-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
+  .sel-lbl { display: flex; flex-direction: column; gap: 4px; font-size: 11px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+  .sel-lbl select { margin-bottom: 0 !important; text-transform: none; letter-spacing: 0; font-weight: 500; }
+  .ev-more { margin-bottom: 10px; }
+  .ev-more summary { font-size: 13px; font-weight: 600; color: var(--muted); cursor: pointer; padding: 4px 2px 8px; }
+  .switch-row { display: flex; align-items: center; gap: 8px; font-size: 14px; padding: 2px 2px 4px; }
+  .switch-row input { width: 18px; height: 18px; accent-color: #9b7fe6; }
+  .switch-row .hint { font-size: 12px; color: var(--muted); }
   .hint-line { font-size: 11px; color: var(--muted); text-align: center; margin: -4px 0 10px; }
 </style>
 </head>
@@ -805,6 +822,13 @@
       </div>
     </div>
 
+    <div class="settings-card" id="placesCard">
+      <h3>Places &amp; drive times</h3>
+      <p>Drive times come from Google Maps. An event goes to a place when its location or title has one of the place’s words; a typed address works too. Drives start from your last event if it ended within 90 minutes, otherwise from Home.</p>
+      <label class="rule-lbl">Places <span>Name +parking minutes = address | words. Keep a place called Home.</span></label>
+      <textarea class="rule-box" data-rule="places" rows="7"></textarea>
+      <div id="placesStatus" class="places-status"></div>
+    </div>
     <div class="settings-card" id="rulesCard">
       <h3>Rules (update each semester)</h3>
       <p>How the app reads your calendar. One rule per line; matching is by whole word, so “work” won’t match “homework”. Changes apply on the next sync.</p>
@@ -812,7 +836,7 @@
       <textarea class="rule-box" data-rule="rampTriggers" rows="6"></textarea>
       <label class="rule-lbl">Gym rest days <span>Comma list, e.g. Fri, Sun</span></label>
       <input type="text" class="rule-box" data-rule="gymRestDays">
-      <label class="rule-lbl">Drive time <span>Minutes = keywords in the title or location</span></label>
+      <label class="rule-lbl">Drive time fallback <span>Used only when Maps can’t place an event. Minutes = keywords; 0 = never a drive (online, zoom…)</span></label>
       <textarea class="rule-box" data-rule="commute" rows="6"></textarea>
       <label class="rule-lbl">Due a day early <span>word + word = days earlier (all words must appear)</span></label>
       <textarea class="rule-box" data-rule="dueEarly" rows="2"></textarea>
@@ -841,7 +865,7 @@
       <button type="button" class="secondary-btn" id="restoreDismissedBtn" style="font-size:13px; color:var(--muted);">Restore Dismissed Calendar Tasks</button>
       <input type="file" id="importFileInput" accept="application/json" style="display:none;">
     </div>
-    <div class="app-version">Today app v3.7 · Dec 7, 2026</div>
+    <div class="app-version">Today app v4.0 · Dec 7, 2026</div>
   </section>
 </main>
 
@@ -951,69 +975,67 @@
 
     <form id="formEvent">
       <div class="ev-note" id="evNote"></div>
-      <input type="text" id="evTitle" placeholder="Event title (e.g., Study or Dinner)" required>
-      <div class="two-col">
+      <input type="text" id="evTitle" placeholder="Event title" required>
+      <div class="date-row">
         <input type="date" id="evDate">
-        <select id="evCal">
-          <option value="personal">Personal Cal</option>
-          <option value="school">School Cal</option>
-          <option value="work">Work Cal</option>
-        </select>
-      </div>
-      <input type="text" id="evLocation" placeholder="Location (optional, e.g., Campus or Church)">
-      <div class="chip-row" id="evCommuteChips">
-        <button type="button" class="qchip on" data-commute="auto">Auto Drive</button>
-        <button type="button" class="qchip" data-commute="0">Home (0m)</button>
-        <button type="button" class="qchip" data-commute="25">Local (25m)</button>
-        <button type="button" class="qchip" data-commute="40">Campus/Work (40m)</button>
-      </div>
-      <div class="chip-row">
-        <button type="button" class="qchip" id="evAlldayToggle">All-Day: Off</button>
+        <button type="button" class="qchip" id="evAlldayToggle">All-day</button>
       </div>
       <div class="time-pair-row" id="evTimeRow">
         <input type="time" id="evStart" value="15:00" aria-label="Start time">
         <span class="time-pair-sep">to</span>
         <input type="time" id="evEnd" value="16:00" aria-label="End time">
       </div>
-      <div class="chip-row" id="evNudgeChips">
-        <span class="chip-lbl">Move</span>
-        <button type="button" class="qchip" data-nudge="-1440">−1 day</button>
-        <button type="button" class="qchip" data-nudge="-15">−15m</button>
-        <button type="button" class="qchip" data-nudge="15">+15m</button>
-        <button type="button" class="qchip" data-nudge="1440">+1 day</button>
+      <input type="text" id="evLocation" placeholder="Location (optional)">
+      <div id="evDriveHint" class="drive-hint"></div>
+      <div class="opt-row">
+        <label class="sel-lbl" id="evRepeatWrap">Repeat
+          <select id="evRepeatSel">
+            <option value="none">Once</option>
+            <option value="DAILY">Daily</option>
+            <option value="WEEKLY">Weekly</option>
+            <option value="MWF">Mon / Wed / Fri</option>
+            <option value="TTH">Tue / Thu</option>
+          </select>
+        </label>
+        <label class="sel-lbl">Alert
+          <select id="evAlertSel">
+            <option value="default">Default</option>
+            <option value="none">None</option>
+            <option value="0">At start</option>
+            <option value="5">5 min before</option>
+            <option value="10">10 min before</option>
+            <option value="15">15 min before</option>
+            <option value="30">30 min before</option>
+            <option value="60">1 hour before</option>
+            <option value="120">2 hours before</option>
+            <option value="1440">1 day before</option>
+          </select>
+        </label>
       </div>
-      <div class="chip-row" id="evDurChips">
-        <button type="button" class="qchip" data-mins="30">+30m</button>
-        <button type="button" class="qchip on" data-mins="60">+1h</button>
-        <button type="button" class="qchip" data-mins="120">+2h</button>
-        <button type="button" class="qchip" data-mins="180">+3h</button>
-        <button type="button" class="qchip" data-mins="240">+4h</button>
-      </div>
-      <div class="chip-row" id="evRepeatChips">
-        <button type="button" class="qchip on" data-rep="none">Once</button>
-        <button type="button" class="qchip" data-rep="DAILY">Daily</button>
-        <button type="button" class="qchip" data-rep="WEEKLY">Weekly</button>
-        <button type="button" class="qchip" data-rep="MWF">Mon/Wed/Fri</button>
-        <button type="button" class="qchip" data-rep="TTH">Tue/Thu</button>
-      </div>
-      <div class="chip-row" id="evAlertChips">
-        <span class="chip-lbl">Alert</span>
-        <button type="button" class="qchip" data-alert="default">Default</button>
-        <button type="button" class="qchip" data-alert="none">None</button>
-        <button type="button" class="qchip" data-alert="0">At start</button>
-        <button type="button" class="qchip" data-alert="10">10m</button>
-        <button type="button" class="qchip" data-alert="30">30m</button>
-        <button type="button" class="qchip" data-alert="60">1h</button>
-        <button type="button" class="qchip" data-alert="1440">1 day</button>
-      </div>
-      <div class="chip-row" id="evTagChips">
-        <span class="chip-lbl">Tag</span>
-        <button type="button" class="qchip" data-tag="social">Social</button>
-        <button type="button" class="qchip" data-tag="none">None</button>
-        <span class="chip-lbl" id="evTagHint" style="font-weight:500;"></span>
-      </div>
-      <div style="display:flex; gap:8px;">
-        <button type="submit" class="primary-submit" id="evSubmitBtn">Save to Google Calendar</button>
+      <details class="ev-more" id="evMore">
+        <summary>More options</summary>
+        <div class="opt-row">
+          <label class="sel-lbl">Calendar
+            <select id="evCal">
+              <option value="personal">Personal</option>
+              <option value="school">School</option>
+              <option value="work">Work</option>
+            </select>
+          </label>
+          <label class="sel-lbl" id="evCommuteWrap">Drive time
+            <select id="evCommuteSel">
+              <option value="auto">Auto</option>
+              <option value="0">None</option>
+              <option value="15">15 min</option>
+              <option value="25">25 min</option>
+              <option value="40">40 min</option>
+            </select>
+          </label>
+        </div>
+        <label class="switch-row"><input type="checkbox" id="evSocialChk"> Social event <span id="evTagHint" class="hint"></span></label>
+      </details>
+      <div style="display:flex; gap:8px; margin-top:4px;">
+        <button type="submit" class="primary-submit" id="evSubmitBtn">Save</button>
         <button type="button" class="primary-submit" id="evToTaskBtn" style="background:var(--chip); color:var(--ink); display:none; width:auto; padding:12px 14px;">→ Task</button>
         <button type="button" class="primary-submit" id="evDeleteBtn" style="background:var(--urgent); display:none; width:auto; padding:12px 16px;">Delete</button>
       </div>
@@ -1231,6 +1253,7 @@
   const DEFAULT_RULES = {
     rampTriggers: "Seoul Travel = 2026-12-24..2026-12-31 (no gym)\nWork Shift = work, shift (no gym)\nSchool Day = class, meeting with konyar\nWinter Break = *",
     gymRestDays: "Fri, Sun",
+    places: "Home = 213 Preston Rd, TX 75065 | home\nGym = Shiloh Gym | gym, workout\nUTD +10 = University of Texas at Dallas, Richardson | utd, ut dallas, campus, class, lecture, konyar\nChurch = Bethany Presbyterian Church | church, worship\nWork +5 = 1100 Commerce St, Dallas | work, shift\nLifegroup +5 = 301 W Las Colinas Blvd, Irving, TX 75039 | lifegroup, life group",
     commute: "0 = home, bunk, virtual, zoom, online\n40 = campus, utd, ut dallas, work, shift, konyar, class\n25 = church, leader, lifegroup, dinner, coffee, boba, pickleball, padel",
     dueEarly: "sysm 6305 + reading = 1\nsysm 6305 + quiz = 1",
     prepTasks: "meeting with konyar = Konyar research prep",
@@ -1762,6 +1785,7 @@
     renderAll();
     if (failures.length) toast(`Google rejected "${failures[0]}" - tap it to fix`);
     else if (!silent) toast("Synced with Google");
+    setTimeout(refreshDriveTimes, 300);
     return { ok: true, failures };
   }
 
@@ -2145,28 +2169,220 @@
     return (t.totalMs || 0) + (t.timerStart ? Date.now() - Date.parse(t.timerStart) : 0);
   }
 
-  // Computes effective pre/post commute buffers, suppressing duplicate drives between back-to-back away events
+  // ---------- Real drive times (Google Maps via the backend) ----------
+  function parsePlaces() {
+    return parseRuleLines(rules().places).map(({ left, right }) => {
+      const m = left.match(/^(.*?)\s*(?:\+\s*(\d+))?\s*$/);
+      const [address, words = ""] = right.split("|").map(x => x.trim());
+      const name = (m ? m[1] : left).trim();
+      return { name, buffer: Number(m && m[2]) || 0, address, words: [name.toLowerCase(), ...splitList(words)] };
+    }).filter(p => p.name && p.address);
+  }
+  function homePlace() { return parsePlaces().find(p => p.name.toLowerCase() === "home") || null; }
+  function normAddr(a) { return String(a || "").trim().toLowerCase().replace(/\s+/g, " "); }
+  function zeroDriveWords() {
+    return parseRuleLines(rules().commute).filter(r => Number(r.left) === 0).flatMap(r => splitList(r.right));
+  }
+  // Where is this event? → { name, address, buffer, isHome } | null
+  function resolveDest(ev) {
+    if (!ev || ev.allDay || ev.isSeq) return null;
+    const title = String(ev.title || "").toLowerCase();
+    const loc = String(ev.location || "").trim().replace(/^@/, "");
+    const locL = loc.toLowerCase();
+    const both = `${title} ${locL}`;
+    if (hasWord(title, "due")) return null;
+    if (zeroDriveWords().filter(w => w !== "home").some(w => hasWord(both, w))) return null;
+    const places = parsePlaces();
+    const asPlace = p => ({ name: p.name, address: p.address, buffer: p.buffer, isHome: p.name.toLowerCase() === "home" });
+    if (locL) {
+      const exact = places.find(p => p.words.includes(locL) || normAddr(p.address) === normAddr(loc));
+      if (exact) return asPlace(exact);
+      const inLoc = places.find(p => p.words.some(w => hasWord(locL, w)));
+      if (inLoc) return asPlace(inLoc);
+      return { name: loc, address: loc, buffer: 0, isHome: false };
+    }
+    const byTitle = places.find(p => p.words.some(w => hasWord(title, w)));
+    return byTitle ? asPlace(byTitle) : null;
+  }
+  function driveBucket(departMs) {
+    if (!departMs) return "any";
+    const d = new Date(departMs);
+    return (d.getDay() === 0 || d.getDay() === 6 ? "e" : "d") + d.getHours();
+  }
+  const DRIVE_FRESH_MS = 21 * 864e5;
+  // Cached minutes for a drive, or null if Maps hasn't answered yet
+  function cachedDrive(from, to, departMs) {
+    const c = (state.driveCache || {})[normAddr(from) + "|" + normAddr(to)];
+    if (!c || c.error) return null;
+    const b = c.byBucket && c.byBucket[driveBucket(departMs)];
+    if (b && Date.now() - b.at < DRIVE_FRESH_MS) return b.mins;
+    return c.base ?? null;
+  }
+  let neededDrives = new Map();
+  function needDrive(from, to, departMs) {
+    const key = normAddr(from) + "|" + normAddr(to);
+    const c = (state.driveCache || {})[key];
+    if (c && c.error && Date.now() - c.at < 864e5) return;
+    const bucket = driveBucket(departMs);
+    const b = c && c.byBucket && c.byBucket[bucket];
+    if (b && Date.now() - b.at < DRIVE_FRESH_MS) return;
+    const k = key + "@" + bucket;
+    if (!neededDrives.has(k)) neededDrives.set(k, { k, from, to, depart: departMs || null });
+  }
+  function eventStartMs(ev, mins) {
+    const d = parseDateStr(ev.date || todayStr);
+    d.setHours(0, mins, 0, 0);
+    return d.getTime();
+  }
+
+  // Pre/post drive buffers for one day's timed events.
+  // Real Maps times when the event has a place/address; the old keyword guess otherwise.
   function computeEffectiveBuffers(timedEvents) {
     const sorted = [...timedEvents].sort((a, b) => a.sMin - b.sMin);
+    const home = homePlace();
+    const GAP = 90;
+    sorted.forEach(ev => {
+      ev._preBuf = 0; ev._postBuf = 0; ev._preEst = false; ev._postEst = false; ev._from = "";
+      const mode = ev.commuteMode;
+      const fixed = mode !== undefined && mode !== null && mode !== "auto" && mode !== "" ? Number(mode) || 0 : null;
+      ev._fixed = fixed;
+      ev._dest = (fixed === null && !ev.isSeq) ? resolveDest(ev) : null;
+    });
+    const located = sorted.filter(ev => ev._dest);
     sorted.forEach((ev, idx) => {
-      const base = ev.commuteMins || 0;
-      ev._preBuf = base;
-      ev._postBuf = base;
-      if (idx > 0) {
-        const prev = sorted[idx - 1];
-        if ((prev.commuteMins || 0) > 0 && base > 0 && (ev.sMin - prev.eMin) < 45) {
-          prev._postBuf = 0;
-          ev._preBuf = 0;
-        }
+      if (ev.isSeq) return;
+      if (ev._fixed !== null) { ev._preBuf = ev._fixed; ev._postBuf = ev._fixed; return; }
+      const dest = ev._dest;
+      if (!dest || !home) {
+        // Old behaviour: same guess before and after
+        const base = ev.commuteMins || 0;
+        ev._preBuf = base; ev._postBuf = base; ev._preEst = ev._postEst = base > 0;
+        return;
+      }
+      if (dest.isHome) return;
+      const li = located.indexOf(ev);
+      const prev = located.slice(0, li).reverse().find(p => p.eMin <= ev.sMin + 1 && ev.sMin - p.eMin <= GAP && !p._dest.isHome);
+      const next = located.slice(li + 1).find(n => n.sMin >= ev.eMin - 1 && n.sMin - ev.eMin <= GAP && !n._dest.isHome);
+      const fromAddr = prev ? prev._dest.address : home.address;
+      ev._from = prev ? prev._dest.name : "Home";
+      if (normAddr(fromAddr) !== normAddr(dest.address)) {
+        const guess = ev.commuteMins || 25;
+        const depart = eventStartMs(ev, ev.sMin - guess - dest.buffer);
+        needDrive(fromAddr, dest.address, depart);
+        const m = cachedDrive(fromAddr, dest.address, depart);
+        ev._preBuf = (m ?? guess) + dest.buffer;
+        ev._preEst = m === null;
+      }
+      if (!next) {
+        const depart = eventStartMs(ev, ev.eMin);
+        needDrive(dest.address, home.address, depart);
+        const m = cachedDrive(dest.address, home.address, depart);
+        ev._postBuf = m ?? (ev.commuteMins || 25);
+        ev._postEst = m === null;
+      }
+    });
+    // Unlocated "away" events right next to each other share one drive (old rule)
+    sorted.forEach((ev, idx) => {
+      if (idx === 0 || ev._dest || ev._fixed !== null) return;
+      const prev = sorted[idx - 1];
+      if (!prev._dest && prev._postBuf > 0 && ev._preBuf > 0 && (ev.sMin - prev.eMin) < 45) {
+        prev._postBuf = 0; ev._preBuf = 0;
       }
     });
     return sorted;
+  }
+
+  let driveInFlight = false;
+  async function refreshDriveTimes() {
+    if (driveInFlight || !backendReady()) return;
+    const home = homePlace();
+    if (!home) return;
+    neededDrives = new Map();
+    // Next 14 days of events
+    for (let i = 0; i < 14; i++) {
+      const ds = addDaysStr(todayStr, i);
+      const day = visibleEvents().filter(e => e.date === ds && !e.allDay).map(e => ({
+        ...e, sMin: toMins(e.start), eMin: toEndMins(e.end),
+        commuteMins: e.commuteMins ?? inferCommuteMins(e.title, e.location || "", "auto")
+      }));
+      computeEffectiveBuffers(day);
+    }
+    // Home → each saved place, for the Settings check
+    parsePlaces().filter(p => p.name.toLowerCase() !== "home").forEach(p => needDrive(home.address, p.address, null));
+    const pairs = [...neededDrives.values()].slice(0, 25);
+    if (!pairs.length) return;
+    driveInFlight = true;
+    const res = await callBackend("drive", { pairs });
+    driveInFlight = false;
+    if (!res || !res.ok) {
+      state.driveError = res && /unknown action/i.test(res.error || "") ? "backend" : ((res && res.error) || "failed");
+      saveState(); renderSettingsView();
+      return;
+    }
+    state.driveError = "";
+    const cache = state.driveCache || (state.driveCache = {});
+    const now = Date.now();
+    pairs.forEach(p => {
+      const r = res.drive && res.drive[p.k];
+      if (!r) return;
+      const key = p.k.slice(0, p.k.lastIndexOf("@"));
+      const bucket = p.k.slice(p.k.lastIndexOf("@") + 1);
+      const c = cache[key] || (cache[key] = { byBucket: {} });
+      if (r.error) { if (c.base == null) Object.assign(c, { error: r.error, at: now }); return; }
+      delete c.error;
+      c.byBucket = c.byBucket || {};
+      c.byBucket[bucket] = { mins: r.mins, at: now, traffic: r.traffic };
+      if (bucket === "any" || c.base == null) c.base = r.mins;
+      c.fromAddr = r.fromAddr; c.toAddr = r.toAddr; c.at = now;
+    });
+    // Drop stale entries
+    Object.keys(cache).forEach(k => { if (now - (cache[k].at || 0) > 60 * 864e5) delete cache[k]; });
+    saveState();
+    renderAll();
+    if (neededDrives.size > pairs.length) setTimeout(refreshDriveTimes, 1500);
+  }
+
+  function renderPlacesStatus() {
+    const box = $("placesStatus");
+    if (!box) return;
+    const home = homePlace();
+    const cache = state.driveCache || {};
+    if (state.driveError === "backend") {
+      box.innerHTML = `<div class="place-row err"><b>Update Code.gs</b> — your backend doesn’t know drive times yet. Paste the new Code.gs, run setup once, then Deploy → Manage deployments → New version.</div>`;
+      return;
+    }
+    if (!home) { box.innerHTML = `<div class="place-row err"><b>Add a place called Home</b> so drives have a starting point.</div>`; return; }
+    const rows = [];
+    const homeEntry = Object.entries(cache).find(([k, c]) => k.startsWith(normAddr(home.address) + "|") && c.fromAddr);
+    rows.push(`<div class="place-row"><b>Home</b> · ${escHtml(homeEntry ? homeEntry[1].fromAddr : home.address)}</div>`);
+    parsePlaces().filter(p => p.name.toLowerCase() !== "home").forEach(p => {
+      const c = cache[normAddr(home.address) + "|" + normAddr(p.address)];
+      if (c && c.error && c.base == null) rows.push(`<div class="place-row err"><b>${escHtml(p.name)}</b> · Maps couldn’t find “${escHtml(p.address)}” — try a fuller address</div>`);
+      else if (c && c.base != null) rows.push(`<div class="place-row"><b>${escHtml(p.name)}</b> · ${c.base} min from Home${p.buffer ? ` + ${p.buffer} parking` : ""}<br>${escHtml(c.toAddr || p.address)}</div>`);
+      else rows.push(`<div class="place-row"><b>${escHtml(p.name)}</b> · checking on next sync…</div>`);
+    });
+    if (state.driveError) rows.push(`<div class="place-row err"><b>Drive lookup failed</b> · ${escHtml(state.driveError)}</div>`);
+    box.innerHTML = rows.join("");
+  }
+
+  function updateDriveHint() {
+    const el = $("evDriveHint");
+    if (!el) return;
+    if (editingAllDay || (selectedEvCommute && selectedEvCommute !== "auto")) { el.textContent = ""; return; }
+    const dest = resolveDest({ title: $("evTitle").value, location: $("evLocation").value });
+    const home = homePlace();
+    if (!dest || !home) { el.textContent = ""; return; }
+    if (dest.isHome) { el.textContent = "🏠 Home — no drive"; return; }
+    const m = cachedDrive(home.address, dest.address, null);
+    const park = dest.buffer ? ` + ${dest.buffer} parking` : "";
+    el.textContent = `🚗 ${dest.name}` + (m != null ? ` · ${m} min from Home${park}` : ` · drive time on next sync`);
   }
 
   function findNextOpenSlotMins(targetDate, durationMins = 60) {
     const dayAll = visibleEvents()
       .filter(e => e.date === targetDate && !e.allDay)
       .map(e => ({
+        ...e,
         sMin: toMins(e.start),
         eMin: toEndMins(e.end),
         commuteMins: e.commuteMins ?? inferCommuteMins(e.title, e.location || "", "auto")
@@ -2828,7 +3044,7 @@
           preEl.className = "commute-strip";
           preEl.style.top = (((preStart - START_HOUR * 60) / 60) * PX_PER_HOUR + 1) + "px";
           preEl.style.height = Math.max(14, ((ev.sMin - preStart) / 60) * PX_PER_HOUR - 2) + "px";
-          preEl.textContent = `Drive ${ev._preBuf}m`;
+          preEl.textContent = `Drive ${ev._preEst ? "~" : ""}${ev._preBuf}m${ev._from && ev._from !== "Home" ? " from " + ev._from : ""}`;
           canvas.appendChild(preEl);
         }
       }
@@ -2839,7 +3055,7 @@
           postEl.className = "commute-strip";
           postEl.style.top = (((ev.eMin - START_HOUR * 60) / 60) * PX_PER_HOUR + 1) + "px";
           postEl.style.height = Math.max(14, ((postEnd - ev.eMin) / 60) * PX_PER_HOUR - 2) + "px";
-          postEl.textContent = `Drive ${ev._postBuf}m`;
+          postEl.textContent = `Drive ${ev._postEst ? "~" : ""}${ev._postBuf}m home`;
           canvas.appendChild(postEl);
         }
       }
@@ -3514,6 +3730,7 @@
     document.querySelectorAll(".rule-box").forEach(el => {
       if (document.activeElement !== el) el.value = R[el.dataset.rule] || "";
     });
+    renderPlacesStatus();
     $("autoRampToggle").checked = Boolean(state.autoRampSwitch);
     $("syncSeqGcalSettings").checked = Boolean(state.syncSeqToGcal);
   }
@@ -3601,11 +3818,11 @@
   }
 
   function updateAllDayFormUi() {
-    $("evAlldayToggle").textContent = `All-Day: ${editingAllDay ? "On" : "Off"}`;
+    $("evAlldayToggle").textContent = editingAllDay ? "All-day ✓" : "All-day";
     $("evAlldayToggle").classList.toggle("on", editingAllDay);
     $("evTimeRow").style.display = editingAllDay ? "none" : "grid";
-    $("evDurChips").style.display = editingAllDay ? "none" : "flex";
-    $("evCommuteChips").style.display = editingAllDay ? "none" : "flex";
+    $("evCommuteWrap").style.display = editingAllDay ? "none" : "flex";
+    updateDriveHint();
   }
   $("evAlldayToggle").onclick = () => {
     editingAllDay = !editingAllDay;
@@ -3885,9 +4102,10 @@
   let selectedEvTag = "none";
   let tagTouched = false;
   function setTagChips(auto) {
-    document.querySelectorAll("#evTagChips .qchip").forEach(c => c.classList.toggle("on", c.dataset.tag === selectedEvTag));
-    $("evTagHint").textContent = auto && selectedEvTag === "social" ? "auto" : "";
+    $("evSocialChk").checked = selectedEvTag === "social";
+    $("evTagHint").textContent = auto && selectedEvTag === "social" ? "(auto)" : "";
   }
+  $("evSocialChk").onchange = () => { selectedEvTag = $("evSocialChk").checked ? "social" : "none"; tagTouched = true; setTagChips(false); };
   document.querySelectorAll("#evTagChips .qchip").forEach(c => {
     c.onclick = () => { selectedEvTag = c.dataset.tag; tagTouched = true; setTagChips(false); };
   });
@@ -3900,8 +4118,20 @@
   // Alert + move chips
   let selectedEvAlert = "default";
   function setAlertChips() {
-    document.querySelectorAll("#evAlertChips .qchip").forEach(c => c.classList.toggle("on", c.dataset.alert === selectedEvAlert));
+    const sel = $("evAlertSel");
+    if (![...sel.options].some(o => o.value === selectedEvAlert)) { // e.g. a 45-min alert set elsewhere
+      const o = document.createElement("option");
+      o.value = selectedEvAlert;
+      o.textContent = `${selectedEvAlert} min before`;
+      sel.appendChild(o);
+    }
+    sel.value = selectedEvAlert;
   }
+  $("evAlertSel").onchange = () => { selectedEvAlert = $("evAlertSel").value; };
+  $("evRepeatSel").onchange = () => { selectedEvRepeat = $("evRepeatSel").value; };
+  $("evCommuteSel").onchange = () => { selectedEvCommute = $("evCommuteSel").value; updateDriveHint(); };
+  $("evLocation").addEventListener("input", updateDriveHint);
+  $("evTitle").addEventListener("input", updateDriveHint);
   document.querySelectorAll("#evAlertChips .qchip").forEach(c => {
     c.onclick = () => { selectedEvAlert = c.dataset.alert; setAlertChips(); };
   });
@@ -3944,7 +4174,11 @@
     document.querySelectorAll("#evCommuteChips .qchip").forEach(c => {
       c.classList.toggle("on", c.dataset.commute === selectedEvCommute);
     });
-    $("evRepeatChips").style.display = ev ? "none" : "flex";
+    $("evRepeatWrap").style.display = ev ? "none" : "flex";
+    $("evRepeatSel").value = selectedEvRepeat;
+    $("evCommuteSel").value = [...$("evCommuteSel").options].some(o => o.value === String(selectedEvCommute)) ? String(selectedEvCommute) : "auto";
+    $("evMore").open = false;
+    updateDriveHint();
     const note = $("evNote");
     const stored = ev ? state.events.find(x => x.id === ev.id) : null;
     const readOnly = Boolean(stored && stored.readOnly);
@@ -4199,6 +4433,7 @@
     el.onchange = () => {
       state.rules = Object.assign({}, rules(), { [el.dataset.rule]: el.value.trim() });
       if (el.dataset.rule === "rampTriggers" || el.dataset.rule === "gymRestDays") applyAutoRampIfNeeded(true);
+      if (el.dataset.rule === "places") setTimeout(refreshDriveTimes, 300);
       saveState("Rule saved");
       renderAll();
     };
@@ -4312,8 +4547,16 @@
   // Share routine + urgent tasks with the home-screen widget (via your Apps Script)
   let statusTimer = null;
   let lastStatusJson = "";
+  // The routine you actually did today wins over whichever one is selected right now
+  // (tapping another routine to view or edit it shouldn't wipe today's progress from the widget)
+  function todaysRoutinePreset() {
+    const cur = currentPreset();
+    if (startedToday(cur)) return { key: state.activePreset, preset: cur };
+    const done = Object.entries(state.presets).find(([, p]) => startedToday(p));
+    return done ? { key: done[0], preset: done[1] } : { key: state.activePreset, preset: cur };
+  }
   function buildStatus() {
-    const preset = currentPreset();
+    const { key: routineKey, preset } = todaysRoutinePreset();
     const steps = effectiveStepsForPreset(preset);
     const nextStep = steps.find(st => !st.done);
     const started = startedToday(preset);
@@ -4331,7 +4574,7 @@
         stepSince: started && nextStep ? new Date(lastMarkMs(preset)).toISOString() : "",
         finishedMins: started && !nextStep ? Math.round((lastMarkMs(preset) - Date.parse(preset.startedAt)) / 60000) : null,
         launchTime: preset.launchTime,
-        usualMins: Math.round(steps.reduce((a, st) => a + estStepMins(state.activePreset, st), 0))
+        usualMins: Math.round(steps.reduce((a, st) => a + estStepMins(routineKey, st), 0))
       },
       urgent: urgent.slice(0, 5).map(t => ({ title: t.title, due: t.due || "" })),
       urgentCount: urgent.length,
