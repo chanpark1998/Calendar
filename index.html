@@ -543,8 +543,17 @@
     width: 100%; font-size: 16px; padding: 10px 12px; border: 1px solid var(--line);
     border-radius: 11px; background: var(--bg); color: var(--ink); margin-bottom: 10px;
   }
+  /* iPhone Safari gives date/time inputs a fixed minimum width and centered text,
+     which pushes them past the edge of grid cells. Reset that everywhere. */
+  input[type=date], input[type=time], input[type=datetime-local] {
+    -webkit-appearance: none; appearance: none; box-sizing: border-box;
+    min-width: 0; max-width: 100%; min-height: 44px; text-align: left;
+  }
+  input[type=date]::-webkit-date-and-time-value,
+  input[type=time]::-webkit-date-and-time-value,
+  input[type=datetime-local]::-webkit-date-and-time-value { text-align: left; margin: 0; }
   .time-pair-row {
-    display: grid; grid-template-columns: 1fr auto 1fr; gap: 8px; align-items: center; margin-bottom: 10px;
+    display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 8px; align-items: center; margin-bottom: 10px;
   }
   .time-pair-row input[type=time] { margin-bottom: 0; }
   .time-pair-sep { font-size: 12px; font-weight: 600; color: var(--muted); }
@@ -638,7 +647,7 @@
   .review-line .ic { flex: none; width: 18px; text-align: center; }
   .review-line .mut { color: var(--muted); }
   .review-foot { display: flex; justify-content: flex-end; margin-top: 8px; }
-  .date-row { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: center; margin-bottom: 10px; }
+  .date-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; margin-bottom: 10px; }
   .date-row input[type=date] { margin-bottom: 0 !important; }
   .date-row .qchip { padding: 10px 12px; }
   .opt-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
@@ -825,7 +834,7 @@
     <div class="settings-card" id="placesCard">
       <h3>Places &amp; drive times</h3>
       <p>Drive times come from Google Maps. An event goes to a place when its location or title has one of the place’s words; a typed address works too. Drives start from your last event if it ended within 90 minutes, otherwise from Home.</p>
-      <label class="rule-lbl">Places <span>Name +parking minutes = address | words. Keep a place called Home.</span></label>
+      <label class="rule-lbl">Places <span>Name +parking minutes = address | words. Add “tolls” after the name to always plan with tolls. Keep a place called Home.</span></label>
       <textarea class="rule-box" data-rule="places" rows="7"></textarea>
       <div id="placesStatus" class="places-status"></div>
     </div>
@@ -865,7 +874,7 @@
       <button type="button" class="secondary-btn" id="restoreDismissedBtn" style="font-size:13px; color:var(--muted);">Restore Dismissed Calendar Tasks</button>
       <input type="file" id="importFileInput" accept="application/json" style="display:none;">
     </div>
-    <div class="app-version">Today app v4.0 · Dec 7, 2026</div>
+    <div class="app-version">Today app v4.1 · Dec 7, 2026</div>
   </section>
 </main>
 
@@ -1025,6 +1034,8 @@
           <label class="sel-lbl" id="evCommuteWrap">Drive time
             <select id="evCommuteSel">
               <option value="auto">Auto</option>
+              <option value="auto-tolls">Auto · use tolls</option>
+              <option value="auto-notolls">Auto · no tolls</option>
               <option value="0">None</option>
               <option value="15">15 min</option>
               <option value="25">25 min</option>
@@ -1235,8 +1246,10 @@
   // Old browser-login tokens are no longer used
   ["today_gcal_token", "today_gcal_expiry", "today_gcal_scope_ver"].forEach(k => localStorage.removeItem(k));
 
+  function isAutoCommute(v) { return v === undefined || v === null || v === "" || String(v).startsWith("auto"); }
+  function routeOverride(v) { return v === "auto-tolls" ? "tolls" : v === "auto-notolls" ? "notolls" : ""; }
   function inferCommuteMins(title = "", location = "", commuteOverride = "auto") {
-    if (commuteOverride !== "auto" && commuteOverride !== undefined && commuteOverride !== null) {
+    if (!isAutoCommute(commuteOverride)) {
       return Number(commuteOverride) || 0;
     }
     const combined = `${title} ${location}`.toLowerCase();
@@ -1253,7 +1266,7 @@
   const DEFAULT_RULES = {
     rampTriggers: "Seoul Travel = 2026-12-24..2026-12-31 (no gym)\nWork Shift = work, shift (no gym)\nSchool Day = class, meeting with konyar\nWinter Break = *",
     gymRestDays: "Fri, Sun",
-    places: "Home = 213 Preston Rd, TX 75065 | home\nGym = Shiloh Gym | gym, workout\nUTD +10 = University of Texas at Dallas, Richardson | utd, ut dallas, campus, class, lecture, konyar\nChurch = Bethany Presbyterian Church | church, worship\nWork +5 = 1100 Commerce St, Dallas | work, shift\nLifegroup +5 = 301 W Las Colinas Blvd, Irving, TX 75039 | lifegroup, life group",
+    places: "Home = 213 Preston Rd, TX 75065 | home\nGym = Shiloh Gym | gym, workout\nUTD +10 tolls = University of Texas at Dallas, Richardson | utd, ut dallas, campus, class, lecture, konyar\nChurch = Bethany Presbyterian Church | church, worship\nWork +5 = 1100 Commerce St, Dallas | work, shift\nLifegroup +5 = 301 W Las Colinas Blvd, Irving, TX 75039 | lifegroup, life group",
     commute: "0 = home, bunk, virtual, zoom, online\n40 = campus, utd, ut dallas, work, shift, konyar, class\n25 = church, leader, lifegroup, dinner, coffee, boba, pickleball, padel",
     dueEarly: "sysm 6305 + reading = 1\nsysm 6305 + quiz = 1",
     prepTasks: "meeting with konyar = Konyar research prep",
@@ -2172,10 +2185,14 @@
   // ---------- Real drive times (Google Maps via the backend) ----------
   function parsePlaces() {
     return parseRuleLines(rules().places).map(({ left, right }) => {
-      const m = left.match(/^(.*?)\s*(?:\+\s*(\d+))?\s*$/);
+      let rest = left;
+      const buf = rest.match(/\+\s*(\d+)/);
+      rest = rest.replace(/\+\s*\d+/, " ");
+      const tolls = /\bno tolls\b/i.test(rest) ? "notolls" : (/\btolls\b/i.test(rest) ? "tolls" : "");
+      rest = rest.replace(/\bno tolls\b/i, " ").replace(/\btolls\b/i, " ");
+      const name = rest.replace(/\s+/g, " ").trim();
       const [address, words = ""] = right.split("|").map(x => x.trim());
-      const name = (m ? m[1] : left).trim();
-      return { name, buffer: Number(m && m[2]) || 0, address, words: [name.toLowerCase(), ...splitList(words)] };
+      return { name, buffer: buf ? Number(buf[1]) : 0, tolls, address, words: [name.toLowerCase(), ...splitList(words)] };
     }).filter(p => p.name && p.address);
   }
   function homePlace() { return parsePlaces().find(p => p.name.toLowerCase() === "home") || null; }
@@ -2193,13 +2210,13 @@
     if (hasWord(title, "due")) return null;
     if (zeroDriveWords().filter(w => w !== "home").some(w => hasWord(both, w))) return null;
     const places = parsePlaces();
-    const asPlace = p => ({ name: p.name, address: p.address, buffer: p.buffer, isHome: p.name.toLowerCase() === "home" });
+    const asPlace = p => ({ name: p.name, address: p.address, buffer: p.buffer, tolls: p.tolls, isHome: p.name.toLowerCase() === "home" });
     if (locL) {
       const exact = places.find(p => p.words.includes(locL) || normAddr(p.address) === normAddr(loc));
       if (exact) return asPlace(exact);
       const inLoc = places.find(p => p.words.some(w => hasWord(locL, w)));
       if (inLoc) return asPlace(inLoc);
-      return { name: loc, address: loc, buffer: 0, isHome: false };
+      return { name: loc, address: loc, buffer: 0, tolls: "", isHome: false };
     }
     const byTitle = places.find(p => p.words.some(w => hasWord(title, w)));
     return byTitle ? asPlace(byTitle) : null;
@@ -2211,28 +2228,52 @@
   }
   const DRIVE_FRESH_MS = 21 * 864e5;
   // Cached minutes for a drive, or null if Maps hasn't answered yet
-  function cachedDrive(from, to, departMs) {
-    const c = (state.driveCache || {})[normAddr(from) + "|" + normAddr(to)];
+  function driveKey(from, to, noTolls) { return normAddr(from) + "|" + normAddr(to) + (noTolls ? "|nt" : ""); }
+  function cachedDrive(from, to, departMs, noTolls = false) {
+    const c = (state.driveCache || {})[driveKey(from, to, noTolls)];
     if (!c || c.error) return null;
     const b = c.byBucket && c.byBucket[driveBucket(departMs)];
     if (b && Date.now() - b.at < DRIVE_FRESH_MS) return b.mins;
     return c.base ?? null;
   }
   let neededDrives = new Map();
-  function needDrive(from, to, departMs) {
-    const key = normAddr(from) + "|" + normAddr(to);
+  function needDrive(from, to, departMs, noTolls = false) {
+    const key = driveKey(from, to, noTolls);
     const c = (state.driveCache || {})[key];
     if (c && c.error && Date.now() - c.at < 864e5) return;
     const bucket = driveBucket(departMs);
     const b = c && c.byBucket && c.byBucket[bucket];
     if (b && Date.now() - b.at < DRIVE_FRESH_MS) return;
     const k = key + "@" + bucket;
-    if (!neededDrives.has(k)) neededDrives.set(k, { k, from, to, depart: departMs || null });
+    if (!neededDrives.has(k)) neededDrives.set(k, { k, from, to, depart: departMs || null, avoidTolls: noTolls });
   }
   function eventStartMs(ev, mins) {
     const d = parseDateStr(ev.date || todayStr);
     d.setHours(0, mins, 0, 0);
     return d.getTime();
+  }
+
+  // One drive. Plans with tolls only if either end is a "tolls" place (or the event says so);
+  // otherwise plans without tolls and notes how much tolls would save.
+  const TOLL_NOTE_MIN = 5;
+  function planLeg(fromAddr, toAddr, departMs, route) {
+    if (route === "tolls") {
+      needDrive(fromAddr, toAddr, departMs, false);
+      return { mins: cachedDrive(fromAddr, toAddr, departMs, false), tolls: true, save: 0 };
+    }
+    needDrive(fromAddr, toAddr, departMs, true);
+    const free = cachedDrive(fromAddr, toAddr, departMs, true);
+    if (route === "notolls") return { mins: free, tolls: false, save: 0 };
+    needDrive(fromAddr, toAddr, departMs, false);
+    const fast = cachedDrive(fromAddr, toAddr, departMs, false);
+    const save = free != null && fast != null ? free - fast : 0;
+    return { mins: free, tolls: false, save: save >= TOLL_NOTE_MIN ? save : 0 };
+  }
+  function legRoute(ev, a, b) {
+    const o = routeOverride(ev.commuteMode);
+    if (o) return o;
+    if ((a && a.tolls === "tolls") || (b && b.tolls === "tolls")) return "tolls";
+    return "";
   }
 
   // Pre/post drive buffers for one day's timed events.
@@ -2243,8 +2284,9 @@
     const GAP = 90;
     sorted.forEach(ev => {
       ev._preBuf = 0; ev._postBuf = 0; ev._preEst = false; ev._postEst = false; ev._from = "";
+      ev._preTolls = ev._postTolls = false; ev._preSave = ev._postSave = 0;
       const mode = ev.commuteMode;
-      const fixed = mode !== undefined && mode !== null && mode !== "auto" && mode !== "" ? Number(mode) || 0 : null;
+      const fixed = isAutoCommute(mode) ? null : (Number(mode) || 0);
       ev._fixed = fixed;
       ev._dest = (fixed === null && !ev.isSeq) ? resolveDest(ev) : null;
     });
@@ -2268,17 +2310,17 @@
       if (normAddr(fromAddr) !== normAddr(dest.address)) {
         const guess = ev.commuteMins || 25;
         const depart = eventStartMs(ev, ev.sMin - guess - dest.buffer);
-        needDrive(fromAddr, dest.address, depart);
-        const m = cachedDrive(fromAddr, dest.address, depart);
-        ev._preBuf = (m ?? guess) + dest.buffer;
-        ev._preEst = m === null;
+        const leg = planLeg(fromAddr, dest.address, depart, legRoute(ev, prev ? prev._dest : home, dest));
+        ev._preBuf = (leg.mins ?? guess) + dest.buffer;
+        ev._preEst = leg.mins == null;
+        ev._preTolls = leg.tolls; ev._preSave = leg.save;
       }
       if (!next) {
         const depart = eventStartMs(ev, ev.eMin);
-        needDrive(dest.address, home.address, depart);
-        const m = cachedDrive(dest.address, home.address, depart);
-        ev._postBuf = m ?? (ev.commuteMins || 25);
-        ev._postEst = m === null;
+        const leg = planLeg(dest.address, home.address, depart, legRoute(ev, dest, home));
+        ev._postBuf = leg.mins ?? (ev.commuteMins || 25);
+        ev._postEst = leg.mins == null;
+        ev._postTolls = leg.tolls; ev._postSave = leg.save;
       }
     });
     // Unlocated "away" events right next to each other share one drive (old rule)
@@ -2308,7 +2350,10 @@
       computeEffectiveBuffers(day);
     }
     // Home → each saved place, for the Settings check
-    parsePlaces().filter(p => p.name.toLowerCase() !== "home").forEach(p => needDrive(home.address, p.address, null));
+    parsePlaces().filter(p => p.name.toLowerCase() !== "home").forEach(p => {
+      needDrive(home.address, p.address, null, false);
+      if (p.tolls !== "tolls") needDrive(home.address, p.address, null, true);
+    });
     const pairs = [...neededDrives.values()].slice(0, 25);
     if (!pairs.length) return;
     driveInFlight = true;
@@ -2356,9 +2401,13 @@
     const homeEntry = Object.entries(cache).find(([k, c]) => k.startsWith(normAddr(home.address) + "|") && c.fromAddr);
     rows.push(`<div class="place-row"><b>Home</b> · ${escHtml(homeEntry ? homeEntry[1].fromAddr : home.address)}</div>`);
     parsePlaces().filter(p => p.name.toLowerCase() !== "home").forEach(p => {
-      const c = cache[normAddr(home.address) + "|" + normAddr(p.address)];
+      const ct = cache[driveKey(home.address, p.address, false)];
+      const cn = cache[driveKey(home.address, p.address, true)];
+      const c = p.tolls === "tolls" ? ct : (cn || ct);
+      const tollTxt = p.tolls === "tolls" ? " with tolls"
+        : (ct && cn && ct.base != null && cn.base != null && cn.base - ct.base >= TOLL_NOTE_MIN ? ` (${ct.base} with tolls)` : "");
       if (c && c.error && c.base == null) rows.push(`<div class="place-row err"><b>${escHtml(p.name)}</b> · Maps couldn’t find “${escHtml(p.address)}” — try a fuller address</div>`);
-      else if (c && c.base != null) rows.push(`<div class="place-row"><b>${escHtml(p.name)}</b> · ${c.base} min from Home${p.buffer ? ` + ${p.buffer} parking` : ""}<br>${escHtml(c.toAddr || p.address)}</div>`);
+      else if (c && c.base != null) rows.push(`<div class="place-row"><b>${escHtml(p.name)}</b> · ${c.base} min from Home${tollTxt}${p.buffer ? ` + ${p.buffer} parking` : ""}<br>${escHtml(c.toAddr || p.address)}</div>`);
       else rows.push(`<div class="place-row"><b>${escHtml(p.name)}</b> · checking on next sync…</div>`);
     });
     if (state.driveError) rows.push(`<div class="place-row err"><b>Drive lookup failed</b> · ${escHtml(state.driveError)}</div>`);
@@ -2368,14 +2417,15 @@
   function updateDriveHint() {
     const el = $("evDriveHint");
     if (!el) return;
-    if (editingAllDay || (selectedEvCommute && selectedEvCommute !== "auto")) { el.textContent = ""; return; }
+    if (editingAllDay || !isAutoCommute(selectedEvCommute)) { el.textContent = ""; return; }
     const dest = resolveDest({ title: $("evTitle").value, location: $("evLocation").value });
     const home = homePlace();
     if (!dest || !home) { el.textContent = ""; return; }
     if (dest.isHome) { el.textContent = "🏠 Home — no drive"; return; }
-    const m = cachedDrive(home.address, dest.address, null);
+    const route = routeOverride(selectedEvCommute) || (dest.tolls === "tolls" ? "tolls" : "notolls");
+    const m = cachedDrive(home.address, dest.address, null, route !== "tolls") ?? cachedDrive(home.address, dest.address, null, false);
     const park = dest.buffer ? ` + ${dest.buffer} parking` : "";
-    el.textContent = `🚗 ${dest.name}` + (m != null ? ` · ${m} min from Home${park}` : ` · drive time on next sync`);
+    el.textContent = `🚗 ${dest.name}` + (m != null ? ` · ${m} min from Home${route === "tolls" ? " with tolls" : ""}${park}` : ` · drive time on next sync`);
   }
 
   function findNextOpenSlotMins(targetDate, durationMins = 60) {
@@ -3044,7 +3094,7 @@
           preEl.className = "commute-strip";
           preEl.style.top = (((preStart - START_HOUR * 60) / 60) * PX_PER_HOUR + 1) + "px";
           preEl.style.height = Math.max(14, ((ev.sMin - preStart) / 60) * PX_PER_HOUR - 2) + "px";
-          preEl.textContent = `Drive ${ev._preEst ? "~" : ""}${ev._preBuf}m${ev._from && ev._from !== "Home" ? " from " + ev._from : ""}`;
+          preEl.textContent = `Drive ${ev._preEst ? "~" : ""}${ev._preBuf}m${ev._from && ev._from !== "Home" ? " from " + ev._from : ""}${ev._preTolls ? " · tolls" : ev._preSave ? ` · tolls save ${ev._preSave}m` : ""}`;
           canvas.appendChild(preEl);
         }
       }
@@ -3055,7 +3105,7 @@
           postEl.className = "commute-strip";
           postEl.style.top = (((ev.eMin - START_HOUR * 60) / 60) * PX_PER_HOUR + 1) + "px";
           postEl.style.height = Math.max(14, ((postEnd - ev.eMin) / 60) * PX_PER_HOUR - 2) + "px";
-          postEl.textContent = `Drive ${ev._postEst ? "~" : ""}${ev._postBuf}m home`;
+          postEl.textContent = `Drive ${ev._postEst ? "~" : ""}${ev._postBuf}m home${ev._postTolls ? " · tolls" : ev._postSave ? ` · tolls save ${ev._postSave}m` : ""}`;
           canvas.appendChild(postEl);
         }
       }
