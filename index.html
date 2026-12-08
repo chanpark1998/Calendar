@@ -876,7 +876,7 @@
       <button type="button" class="secondary-btn" id="restoreDismissedBtn" style="font-size:13px; color:var(--muted);">Restore Dismissed Calendar Tasks</button>
       <input type="file" id="importFileInput" accept="application/json" style="display:none;">
     </div>
-    <div class="app-version">Today app v4.2 · Dec 7, 2026</div>
+    <div class="app-version">Today app v4.4 · Dec 7, 2026</div>
   </section>
 </main>
 
@@ -1671,9 +1671,26 @@
     else if (!cloud || cloud.updatedAt < (state.cloudUpdatedAt || 0)) scheduleCloudPush();
   }
 
+  // Each widget tap can open another Safari tab of this app. Tabs share storage but
+  // each keeps its own copy in memory, so a tab coming back must pick up what others saved.
+  const TAB_ID = Math.random().toString(36).slice(2);
+  const SAVED_BY_KEY = STORE_KEY + "_savedBy";
+  let otherTabSaved = false;
+  window.addEventListener("storage", e => { if (e.key === STORE_KEY || e.key === SAVED_BY_KEY) otherTabSaved = true; });
+  function reloadIfOtherTabSaved() {
+    let by = "";
+    try { by = localStorage.getItem(SAVED_BY_KEY) || ""; } catch (e) {}
+    if (!otherTabSaved && (!by || by === TAB_ID)) return false;
+    otherTabSaved = false;
+    if (by === TAB_ID) return false;
+    state = loadState();
+    try { localStorage.setItem(SAVED_BY_KEY, TAB_ID); } catch (e) {}
+    return true;
+  }
   function saveState(syncMsg) {
     markCloudDirty();
     localStorage.setItem(STORE_KEY, JSON.stringify(state));
+    try { localStorage.setItem(SAVED_BY_KEY, TAB_ID); } catch (e) {}
     if (syncMsg) toast(syncMsg);
   }
 
@@ -1784,6 +1801,7 @@
       return { ok: false };
     }
     if (syncInFlight) return { ok: false, busy: true };
+    if (reloadIfOtherTabSaved()) renderAll();
     syncInFlight = true;
     updateSyncPillUi(true);
     const ops = buildOpsForSend();
@@ -1811,6 +1829,7 @@
     if (failures.length) toast(`Google rejected "${failures[0]}" - tap it to fix`);
     else if (!silent) toast("Synced with Google");
     setTimeout(refreshDriveTimes, 300);
+    if (!syncedSinceOpen) { syncedSinceOpen = true; postStatusSoon(); }
     return { ok: true, failures };
   }
 
@@ -1979,6 +1998,10 @@
       (tList.items || []).forEach(gt => {
           if (!gt.title) return;
           if (manualGtaskIds.has(gt.id)) return; // created from this app; already shown
+          // Same title and due date as a task already here (e.g. made twice from one event): show once
+          const gtDue = gt.due ? gt.due.slice(0, 10) : "";
+          if ((state.tasks || []).some(t => !t.isAuto && !t.done && t.gtaskId !== gt.id
+            && t.title.trim().toLowerCase() === gt.title.trim().toLowerCase() && (t.due || "") === gtDue)) return;
           const autoId = `auto_gtask_${gt.id}`;
           if (state.dismissedAutoIds.includes(autoId)) return;
           const dueStr = gt.due ? gt.due.slice(0, 10) : "";
@@ -4650,6 +4673,7 @@
 
   // Share routine + urgent tasks with the home-screen widget (via your Apps Script)
   let statusTimer = null;
+  let syncedSinceOpen = false;
   let lastStatusJson = "";
   // The routine you actually did today wins over whichever one is selected right now
   // (tapping another routine to view or edit it shouldn't wipe today's progress from the widget)
@@ -4698,8 +4722,10 @@
         .map(t => ({ title: t.title, due: t.due || "", overdue: Boolean(t.due && t.due < todayStr) }))
     };
   }
+  // The widget shows whatever a copy of the app sent last. A copy that hasn't synced yet
+  // (Safari vs home screen, or an old tab) would send stale tasks, so wait for a sync first.
   async function postStatusNow(keepalive = false) {
-    if (!backendReady()) return;
+    if (!backendReady() || !syncedSinceOpen) return;
     clearTimeout(statusTimer);
     const st = buildStatus();
     const json = JSON.stringify(st);
@@ -4718,7 +4744,7 @@
   window.addEventListener("pagehide", flushPending);
 
   function postStatusSoon() {
-    if (!backendReady()) return;
+    if (!backendReady() || !syncedSinceOpen) return;
     clearTimeout(statusTimer);
     statusTimer = setTimeout(async () => {
       const st = buildStatus();
@@ -4746,6 +4772,7 @@
 
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden) {
+      reloadIfOtherTabSaved();
       renderAll();
       autoSyncIfPossible();
     }
