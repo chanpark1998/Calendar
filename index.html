@@ -900,7 +900,7 @@
       <button type="button" class="secondary-btn" id="restoreDismissedBtn" style="font-size:13px; color:var(--muted);">Restore Dismissed Calendar Tasks</button>
       <input type="file" id="importFileInput" accept="application/json" style="display:none;">
     </div>
-    <div class="app-version">Today app v4.6 · Dec 7, 2026</div>
+    <div class="app-version">Today app v4.7 · Dec 7, 2026</div>
   </section>
 </main>
 
@@ -1505,6 +1505,15 @@
       state.outbox.push({ opId: newOpId(), type: "event.delete", localId: ev.id, calendarId: null, eventId: null });
     }
   }
+  // An old Apps Script of yours renames Google Tasks to "[P2] title" every hour; ignore that prefix
+  function cleanTaskTitle(title) {
+    return String(title || "").replace(/^\s*(\[P\d\]|[\u{1F534}\u{1F7E0}\u{1F7E1}\u{1F7E2}]?\s*P\d\s*[—-])\s*/u, "").trim();
+  }
+  function queueTaskDelete(t) {
+    dropOps(t.id);
+    if (!t.gtaskId) return; // never reached Google
+    state.outbox.push({ opId: newOpId(), type: "task.delete", localId: t.id, taskId: t.gtaskId, listId: t.gtaskListId || state.defaultTaskListId || "@default" });
+  }
   function queueTaskInsert(t) {
     if (!hasOp("task.insert", t.id)) state.outbox.push({ opId: newOpId(), type: "task.insert", localId: t.id });
   }
@@ -1563,6 +1572,9 @@
         } else if (op.type === "event.deleteFollowing") {
           out.push({ opId: op.opId, type: op.type, calendarId: op.calendarId || "primary", eventId: op.eventId, recurringEventId: op.seriesId });
         }
+      } else if (op.type === "task.delete") {
+        // The task is already gone here; just remove it from Google Tasks too
+        if (op.taskId) out.push({ opId: op.opId, type: op.type, listId: op.listId, taskId: op.taskId });
       } else {
         const t = state.tasks.find(x => x.id === op.localId);
         if (!t) return;
@@ -1873,6 +1885,8 @@
     return "personal";
   }
 
+  const SYNC_AHEAD_DAYS = 400;
+  const AUTO_TASK_AHEAD_DAYS = 60; // deadline tasks only for the next two months
   async function syncNow(silent = false) {
     if (!backendReady()) {
       updateSyncPillUi();
@@ -1885,9 +1899,12 @@
     updateSyncPillUi(true);
     const ops = buildOpsForSend();
     inFlightOpIds = new Set(ops.map(o => o.opId));
-    const timeMin = parseDateStr(addDaysStr(todayStr, -7)).toISOString();
-    const timeMax = parseDateStr(addDaysStr(todayStr, 60)).toISOString();
+    // Look 13 months ahead so far-off plans (a wedding next May) stay in the app
+    const syncFrom = addDaysStr(todayStr, -7), syncTo = addDaysStr(todayStr, SYNC_AHEAD_DAYS);
+    const timeMin = parseDateStr(syncFrom).toISOString();
+    const timeMax = parseDateStr(syncTo).toISOString();
     const res = await callBackend("sync", { ops, timeMin, timeMax });
+    if (res && res.ok) res._range = { from: syncFrom, to: syncTo };
     syncInFlight = false;
     inFlightOpIds = new Set();
     if (!res || !res.ok) {
@@ -2043,7 +2060,7 @@
           });
         }
 
-        const isDeadline = isAllDay && primaryDate >= todayStr && !title.includes("Top 3") && (
+        const isDeadline = isAllDay && primaryDate >= todayStr && primaryDate <= addDaysStr(todayStr, AUTO_TASK_AHEAD_DAYS) && !title.includes("Top 3") && (
           (evCalType === "school" && !splitList(rules().ignoreWords).some(w => hasWord(title, w))) || isDeadlineTitle(title)
         );
         if (isDeadline) {
@@ -2076,11 +2093,12 @@
     for (const tList of taskLists) {
       (tList.items || []).forEach(gt => {
           if (!gt.title) return;
+          gt.title = cleanTaskTitle(gt.title);
           if (manualGtaskIds.has(gt.id)) return; // created from this app; already shown
           // Same title and due date as a task already here (e.g. made twice from one event): show once
           const gtDue = gt.due ? gt.due.slice(0, 10) : "";
           if ((state.tasks || []).some(t => !t.isAuto && !t.done && t.gtaskId !== gt.id
-            && t.title.trim().toLowerCase() === gt.title.trim().toLowerCase() && (t.due || "") === gtDue)) return;
+            && cleanTaskTitle(t.title).toLowerCase() === gt.title.toLowerCase() && (t.due || "") === gtDue)) return;
           const autoId = `auto_gtask_${gt.id}`;
           if (state.dismissedAutoIds.includes(autoId)) return;
           const dueStr = gt.due ? gt.due.slice(0, 10) : "";
@@ -2201,7 +2219,9 @@
     // Merge: Google is the source of truth, EXCEPT local changes still waiting to sync.
     const waitingIds = new Set(state.outbox.filter(o => o.localId).map(o => o.localId));
     const deletedGcalIds = new Set(state.outbox.filter(o => o.type === "event.delete" && o.eventId).map(o => o.eventId));
-    const localKeep = (state.events || []).filter(e => e.syncState === "failed" || waitingIds.has(e.id));
+    const range = res._range;
+    const outsideRange = e => range && e.gcalId && (e.date < range.from || e.date >= range.to);
+    const localKeep = (state.events || []).filter(e => e.syncState === "failed" || waitingIds.has(e.id) || outsideRange(e));
     const localKeepIds = new Set(localKeep.map(e => e.id));
     state.events = [
       ...allMappedEvents.filter(e => !localKeepIds.has(e.id) && !deletedGcalIds.has(e.gcalId)),
@@ -3833,10 +3853,12 @@
       if (t.isAuto && !state.dismissedAutoIds.includes(t.id)) {
         state.dismissedAutoIds.push(t.id);
       }
+      queueTaskDelete(t);
       state.tasks = state.tasks.filter(x => x.id !== t.id);
       saveState();
       renderAll();
       toast("Task deleted", true);
+      if (t.gtaskId) setTimeout(() => { if (backendReady()) syncNow(true); }, 5000);
     };
 
     if (!t.done) {
