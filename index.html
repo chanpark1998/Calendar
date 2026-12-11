@@ -439,6 +439,7 @@
   .card-list { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
   .empty-row { padding: 13px 14px; font-size: 14px; color: var(--muted); }
 
+  .update-bar { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(86px + env(safe-area-inset-bottom)); z-index: 60; border: 0; border-radius: 999px; padding: 10px 16px; background: var(--sage); color: #10140f; font: inherit; font-size: 14px; font-weight: 700; box-shadow: 0 6px 20px rgba(0,0,0,0.35); }
   .cat-head { display: flex; align-items: center; gap: 8px; width: 100%; padding: 11px 14px 7px; border: 0; border-top: 1px solid var(--line); background: transparent; color: var(--muted); font: inherit; font-size: 11.5px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; text-align: left; }
   .cat-head:first-child { border-top: 0; }
   .cat-head i { width: 8px; height: 8px; border-radius: 2px; display: inline-block; }
@@ -907,7 +908,7 @@
       <button type="button" class="secondary-btn" id="restoreDismissedBtn" style="font-size:13px; color:var(--muted);">Restore Dismissed Calendar Tasks</button>
       <input type="file" id="importFileInput" accept="application/json" style="display:none;">
     </div>
-    <div class="app-version">Today app v5.0 · Dec 7, 2026</div>
+    <div class="app-version">Today app v5.1 · Dec 11, 2026</div>
   </section>
 </main>
 
@@ -3927,6 +3928,7 @@
     remInp.onchange = showSet;
     remSet.onclick = () => {
       if (!remInp.value) return;
+      if (reminderInPast(remInp.value)) { toast(`${fmtReminder(remInp.value)} has already passed - pick a later time`); return; }
       setTaskReminder(t, remInp.value);
       saveState(`Reminder set: ${fmtReminder(remInp.value)}`);
       renderAll();
@@ -4356,6 +4358,8 @@
     const ev = reminderEventFor(t);
     return ev ? `${ev.date}T${ev.start}` : "";
   }
+  // A reminder for a time that's already gone would never go off
+  function reminderInPast(when) { return Boolean(when) && new Date(when).getTime() <= Date.now() + 30000; }
   function setTaskReminder(t, when) { // when = "YYYY-MM-DDTHH:MM" or "" to clear
     const all = reminderEventsFor(t);
     all.slice(1).forEach(x => removeEventEverywhere(x)); // never more than one reminder per task
@@ -4805,7 +4809,11 @@
     const title = $("tkTitle").value.trim();
     if (!title) return;
     const t = createTaskLocal({ title, due: $("tkDue").value || "", size: selectedTkSize, category: $("tkCat").value, repeat: selectedTkRepeat });
-    if ($("tkRemind").value) { setTaskReminder(t, $("tkRemind").value); $("tkRemind").value = ""; }
+    if ($("tkRemind").value) {
+      if (reminderInPast($("tkRemind").value)) toast("Reminder skipped - that time has already passed");
+      else setTaskReminder(t, $("tkRemind").value);
+      $("tkRemind").value = "";
+    }
     $("addSheet").classList.remove("open");
     await afterTaskAdded(t);
   };
@@ -5050,6 +5058,53 @@
     if (!r || !r.ok) lastStatusJson = "";
   }
   // Leaving the app: send anything still waiting, before iPhone pauses the page
+  // ---------- Updates: check GitHub for a newer version of this page ----------
+  const APP_VERSION = (document.querySelector(".app-version")?.textContent.match(/v(\d+(?:\.\d+)*)/) || [])[1] || "";
+  function newerVersion(a, b) { // is a newer than b?
+    const pa = a.split(".").map(Number), pb = b.split(".").map(Number);
+    for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+      if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) > (pb[i] || 0);
+    }
+    return false;
+  }
+  function busyEditing() {
+    return $("addSheet").classList.contains("open") || document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
+  }
+  function reloadToVersion(v) {
+    try { sessionStorage.setItem("today_reloaded_for", v); } catch (e) {}
+    saveState();
+    location.replace(location.pathname + "?v=" + encodeURIComponent(v) + location.hash);
+  }
+  let updateBarShown = false;
+  async function checkForUpdate(onOpen) {
+    if (!APP_VERSION || location.protocol === "file:") return;
+    let html = "";
+    try {
+      const r = await fetch(location.pathname + "?check=" + Date.now(), { cache: "no-store" });
+      if (!r.ok) return;
+      html = await r.text();
+    } catch (e) { return; }
+    const latest = (html.match(/Today app v(\d+(?:\.\d+)*)/) || [])[1];
+    if (!latest || !newerVersion(latest, APP_VERSION)) return;
+    let tried = "";
+    try { tried = sessionStorage.getItem("today_reloaded_for") || ""; } catch (e) {}
+    if (onOpen && tried !== latest && !busyEditing()) { reloadToVersion(latest); return; }
+    if (updateBarShown) return;
+    updateBarShown = true;
+    const bar = document.createElement("button");
+    bar.type = "button";
+    bar.className = "update-bar";
+    bar.textContent = `New version (v${latest}) - tap to update`;
+    bar.onclick = () => reloadToVersion(latest);
+    document.body.appendChild(bar);
+  }
+  setTimeout(() => checkForUpdate(true), 1500);
+  let hiddenAt = 0;
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) hiddenAt = Date.now();
+    else if (hiddenAt && Date.now() - hiddenAt > 60000) checkForUpdate(false);
+  });
+
   function flushPending() {
     if (!backendReady()) return;
     postStatusNow(true);
