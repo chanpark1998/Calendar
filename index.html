@@ -900,7 +900,7 @@
       <button type="button" class="secondary-btn" id="restoreDismissedBtn" style="font-size:13px; color:var(--muted);">Restore Dismissed Calendar Tasks</button>
       <input type="file" id="importFileInput" accept="application/json" style="display:none;">
     </div>
-    <div class="app-version">Today app v4.7 · Dec 7, 2026</div>
+    <div class="app-version">Today app v4.9 · Dec 7, 2026</div>
   </section>
 </main>
 
@@ -1105,8 +1105,8 @@
       <div class="two-col">
         <input type="date" id="tkDue">
         <select id="tkCat">
-          <option value="school">School</option>
           <option value="personal">Personal</option>
+          <option value="school">School</option>
           <option value="job">Job Search</option>
           <option value="errand">Errand</option>
           <option value="chore">Chore</option>
@@ -1877,11 +1877,15 @@
     return "M";
   }
 
+  // Best guess at a task's category from its title (you can still change it)
   function inferTaskCategory(title, calType) {
-    const lower = title.toLowerCase();
-    if (calType === "school" || /buan|sysm|exam|quiz|reading|project|research|konyar|class/.test(lower)) return "school";
-    if (/work|shift|ercot|job|401k|rollover/.test(lower)) return "job";
-    if (/medicine|lucy|heartworm|flea/.test(lower)) return "chore";
+    const t = String(title || "").toLowerCase();
+    const has = re => re.test(t);
+    if (has(/er project|portfolio|ercot|vrptw|olist|recruiter|interview|resume|résumé|linkedin|job|application|apply to|career|offer letter|networking|401\(?k\)?|rollover|fidelity|vestwell/)) return "job";
+    if (has(/\blucy\b|\bdog\b|heartworm|flea|medicine|laundry|dishes|vacuum|trash|clean (the|my|room|house|car|kitchen|bathroom)|meal prep|\bcook\b|groceries/)) return "chore";
+    if (calType === "school" || has(/buan|sysm|\bexam|\bquiz|reading|homework|\bhw\b|research|konyar|\bclass\b|lecture|overleaf|tuition|semester|syllabus|course|professor|\butd\b|thesis|assignment|midterm|final/)) return "school";
+    if (has(/\bcar\b|tire|inspection|oil change|maintenance|\bdmv\b|\bbank\b|pick up|pickup|drop off|return |\bbuy\b|pharmacy|post office|\bmail\b|\bpay\b|\bbill\b|renew|appointment|haircut|dentist|doctor/)) return "errand";
+    if (has(/\bwork\b|\bshift\b/)) return "job";
     return "personal";
   }
 
@@ -2060,7 +2064,8 @@
           });
         }
 
-        const isDeadline = isAllDay && primaryDate >= todayStr && primaryDate <= addDaysStr(todayStr, AUTO_TASK_AHEAD_DAYS) && !title.includes("Top 3") && (
+        // "Task: ..." events become real tasks below, so they never also make a deadline task
+        const isDeadline = isAllDay && !TASK_PREFIX.test(title) && primaryDate >= todayStr && primaryDate <= addDaysStr(todayStr, AUTO_TASK_AHEAD_DAYS) && !title.includes("Top 3") && (
           (evCalType === "school" && !splitList(rules().ignoreWords).some(w => hasWord(title, w))) || isDeadlineTitle(title)
         );
         if (isDeadline) {
@@ -4526,6 +4531,8 @@
     setTimeout(() => $("qaInput").focus(), 60);
     $("tkTitle").value = "";
     $("tkDue").value = addDaysStr(todayStr, 1);
+    tkCatTouched = false;
+    $("tkCat").value = "personal";
   };
   $("addSheet").onclick = (e) => {
     if (e.target === $("addSheet")) $("addSheet").classList.remove("open");
@@ -4717,6 +4724,11 @@
     };
   });
 
+  let tkCatTouched = false;
+  $("tkCat").addEventListener("change", () => { tkCatTouched = true; });
+  $("tkTitle").addEventListener("input", () => {
+    if (!tkCatTouched) $("tkCat").value = inferTaskCategory($("tkTitle").value, "");
+  });
   $("formTask").onsubmit = async (e) => {
     e.preventDefault();
     const title = $("tkTitle").value.trim();
