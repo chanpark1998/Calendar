@@ -1665,6 +1665,7 @@
           if (!merged.presets[merged.activePreset]) merged.activePreset = Object.keys(merged.presets)[0];
         }
         merged.tasks = (merged.tasks || []).filter(t => !["t1", "t2", "t3"].includes(t.id));
+        fixOldTaskCategories(merged.tasks);
         merged.events = (merged.events || []).filter(e => !["e0", "e1", "e2", "e3", "e4"].includes(e.id));
         // v2 migration: queue any old local-only events so they finally reach Google
         if (!Array.isArray(merged.outbox)) merged.outbox = [];
@@ -1745,6 +1746,7 @@
         if (!cloudIds.has(t.id) && !t.isAuto && (pendingIds.has(t.id) || Date.parse(t.created || 0) > (cloud.updatedAt || 0))) merged.push(t);
       });
       state.tasks = merged;
+      if (fixOldTaskCategories(state.tasks)) markCloudDirty();
     }
     state.cloudUpdatedAt = cloud.updatedAt || Date.now();
     lastCloudJson = JSON.stringify(cloudSnapshot());
@@ -1877,6 +1879,20 @@
     return "M";
   }
 
+  // One-time cleanup: tasks made before v4.9 defaulted to School. Re-guess those once;
+  // each task is marked so a category you pick later is never touched.
+  function fixOldTaskCategories(tasks) {
+    let changed = 0;
+    (tasks || []).forEach(t => {
+      if (t.catChecked) return;
+      t.catChecked = true;
+      if (t.done || (t.isAuto && !String(t.id).startsWith("auto_gtask_"))) return;
+      if (t.category !== "school") return;
+      const guess = inferTaskCategory(t.title, "");
+      if (guess !== "school") { t.category = guess; changed++; }
+    });
+    return changed;
+  }
   // Best guess at a task's category from its title (you can still change it)
   function inferTaskCategory(title, calType) {
     const t = String(title || "").toLowerCase();
@@ -4361,6 +4377,7 @@
       due: f.due || "",
       size: f.size || inferTaskSize(f.title),
       category: f.category || inferTaskCategory(f.title, "personal"),
+      catChecked: true,
       repeat: f.repeat || "none",
       notes: f.repeat && f.repeat !== "none" ? `Repeats ${f.repeat.toLowerCase()}` : "",
       done: false,
