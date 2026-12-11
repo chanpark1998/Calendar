@@ -439,6 +439,13 @@
   .card-list { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
   .empty-row { padding: 13px 14px; font-size: 14px; color: var(--muted); }
 
+  .cat-head { display: flex; align-items: center; gap: 8px; width: 100%; padding: 11px 14px 7px; border: 0; border-top: 1px solid var(--line); background: transparent; color: var(--muted); font: inherit; font-size: 11.5px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; text-align: left; }
+  .cat-head:first-child { border-top: 0; }
+  .cat-head i { width: 8px; height: 8px; border-radius: 2px; display: inline-block; }
+  .cat-head .n { font-weight: 600; letter-spacing: 0; }
+  .cat-head .chev { margin-left: auto; font-size: 11px; }
+  .cat-head + .task-row { border-top: 0; }
+  .series-more { display: block; width: 100%; text-align: left; padding: 9px 14px 11px 58px; border: 0; border-top: 1px dashed var(--line); background: transparent; color: var(--sage); font: inherit; font-size: 13px; font-weight: 600; }
   .task-row { border-top: 1px solid var(--line); }
   .task-row:first-child { border-top: 0; }
   .task-main { display: flex; align-items: center; gap: 10px; padding: 11px 12px; min-height: 52px; }
@@ -900,7 +907,7 @@
       <button type="button" class="secondary-btn" id="restoreDismissedBtn" style="font-size:13px; color:var(--muted);">Restore Dismissed Calendar Tasks</button>
       <input type="file" id="importFileInput" accept="application/json" style="display:none;">
     </div>
-    <div class="app-version">Today app v4.9 · Dec 7, 2026</div>
+    <div class="app-version">Today app v5.0 · Dec 7, 2026</div>
   </section>
 </main>
 
@@ -3939,6 +3946,51 @@
     return row;
   }
 
+  // Later / No date: grouped by category, and a run of steps from one project
+  // ("ER project – …") shows only the next step until you open it
+  const CAT_ORDER = ["school", "job", "personal", "errand", "chore"];
+  const CAT_COLOR = { school: "var(--k-school)", job: "var(--k-work)", personal: "var(--sage)", errand: "var(--k-church)", chore: "var(--k-gym)" };
+  const openSeries = new Set();
+  function seriesKey(title) {
+    const m = String(title || "").match(/^(.{3,40}?)\s+[–—-]\s+\S/);
+    return m ? m[1].trim().toLowerCase() : "";
+  }
+  function renderGroupedTasks(box, arr, bkt) {
+    state.collapsedCats = state.collapsedCats || {};
+    const byCat = {};
+    arr.forEach(t => { const c = CAT_LABEL[t.category] ? t.category : "personal"; (byCat[c] = byCat[c] || []).push(t); });
+    CAT_ORDER.filter(c => byCat[c]).forEach(cat => {
+      const list = byCat[cat];
+      const key = bkt + "|" + cat;
+      const closed = Boolean(state.collapsedCats[key]);
+      const head = document.createElement("button");
+      head.type = "button";
+      head.className = "cat-head";
+      head.innerHTML = `<i style="background:${CAT_COLOR[cat]}"></i>${escHtml(CAT_LABEL[cat])} <span class="n">· ${list.length}</span><span class="chev">${closed ? "▸" : "▾"}</span>`;
+      head.onclick = () => { state.collapsedCats[key] = !closed; saveState(); renderTasksView(); };
+      box.appendChild(head);
+      if (closed) return;
+      // Count tasks per project prefix; 3+ steps of one project fold up
+      const counts = {};
+      list.forEach(t => { const k = seriesKey(t.title); if (k) counts[k] = (counts[k] || 0) + 1; });
+      const shown = new Set();
+      list.forEach(t => {
+        const k = seriesKey(t.title);
+        if (!k || counts[k] < 3 || openSeries.has(k)) { box.appendChild(buildTaskRow(t, bkt)); return; }
+        if (shown.has(k)) return;
+        shown.add(k);
+        box.appendChild(buildTaskRow(t, bkt)); // the next step
+        const more = document.createElement("button");
+        more.type = "button";
+        more.className = "series-more";
+        const name = t.title.match(/^(.{3,40}?)\s+[–—-]\s+/)[1];
+        more.textContent = `+ ${counts[k] - 1} more ${name} steps`;
+        more.onclick = () => { openSeries.add(k); renderTasksView(); };
+        box.appendChild(more);
+      });
+    });
+  }
+
   function renderTasksView() {
     const groups = { urgent: [], soon: [], later: [], nodate: [], donetoday: [], done: [] };
     state.tasks.forEach(t => groups[bucket(t)].push(t));
@@ -3970,6 +4022,8 @@
         em.className = "empty-row";
         em.textContent = emptyMsg;
         box.appendChild(em);
+      } else if (bkt === "later" || bkt === "nodate") {
+        renderGroupedTasks(box, arr, bkt);
       } else {
         arr.forEach(t => box.appendChild(buildTaskRow(t, bkt)));
       }
