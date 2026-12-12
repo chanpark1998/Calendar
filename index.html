@@ -390,6 +390,12 @@
   }
   .wk-ev.school { background: var(--blue-soft); border-left-color: var(--blue); }
   .wk-ev.work { background: var(--amber-soft); border-left-color: var(--amber); }
+  .wk-ev.k-work { background: color-mix(in srgb, var(--k-work) 18%, transparent); border-left-color: var(--k-work); }
+  .wk-ev.k-school { background: color-mix(in srgb, var(--k-school) 18%, transparent); border-left-color: var(--k-school); }
+  .wk-ev.k-social { background: color-mix(in srgb, var(--k-social) 18%, transparent); border-left-color: var(--k-social); }
+  .wk-ev.k-church { background: color-mix(in srgb, var(--k-church) 18%, transparent); border-left-color: var(--k-church); }
+  .wk-ev.k-gym { background: color-mix(in srgb, var(--k-gym) 18%, transparent); border-left-color: var(--k-gym); }
+  body.desktop .wk-ev { font-size: 11.5px; padding: 4px 6px; }
 
   .month-card {
     background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
@@ -439,6 +445,26 @@
   .card-list { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
   .empty-row { padding: 13px 14px; font-size: 14px; color: var(--muted); }
 
+  /* ---------- Desktop: week calendar on the left, routine + tasks on the right ---------- */
+  .desk-side { display: none; }
+  body.desktop { padding: 18px 28px 28px; }
+  body.desktop main { max-width: 1480px; display: grid; grid-template-columns: minmax(0, 1fr) 430px; gap: 26px; align-items: start; }
+  body.desktop header.topbar { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 4px; }
+  body.desktop .top-row-1 { flex: 1; }
+  body.desktop .top-row-2 { margin-top: 0; gap: 10px; }
+  body.desktop .date-block h1 { font-size: 26px; }
+  body.desktop #viewCalendar { display: block; grid-column: 1; grid-row: 2; min-width: 0; }
+  body.desktop #viewTasks, body.desktop #viewSettings { grid-column: 2; grid-row: 2; position: sticky; top: 14px; max-height: calc(100vh - 28px); overflow-y: auto; padding: 0 4px 90px; scrollbar-width: thin; }
+  body.desktop .desk-side { display: block; }
+  body.desktop .desk-side .cal-wrap, body.desktop .desk-side .urgent-banner { display: none !important; }
+  body.desktop .week-scroll { height: calc(100vh - 250px); min-height: 420px; }
+  body.desktop .cal-scroll { max-height: calc(100vh - 230px); }
+  body.desktop .hint-line { display: none; }
+  body.desktop nav.bottom-nav { left: auto; right: 32px; bottom: 18px; width: 400px; height: 60px; padding: 6px; border: 1px solid var(--line); border-radius: 18px; box-shadow: 0 10px 30px rgba(0,0,0,0.35); grid-template-columns: 1fr 1fr 1fr; }
+  body.desktop .nav-btn[data-tab="Calendar"] { display: none; }
+  body.desktop .nav-btn { flex-direction: row; gap: 6px; font-size: 13px; }
+  body.desktop .update-bar { bottom: 96px; left: auto; right: 32px; transform: none; }
+  body.desktop .sheet-backdrop .sheet, body.desktop #addSheet .sheet { max-width: 560px; margin: 0 auto; }
   .update-bar { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(86px + env(safe-area-inset-bottom)); z-index: 60; border: 0; border-radius: 999px; padding: 10px 16px; background: var(--sage); color: #10140f; font: inherit; font-size: 14px; font-weight: 700; box-shadow: 0 6px 20px rgba(0,0,0,0.35); }
   .cat-head { display: flex; align-items: center; gap: 8px; width: 100%; padding: 11px 14px 7px; border: 0; border-top: 1px solid var(--line); background: transparent; color: var(--muted); font: inherit; font-size: 11.5px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; text-align: left; }
   .cat-head:first-child { border-top: 0; }
@@ -770,6 +796,7 @@
 
   <!-- ==================== VIEW 2: TASKS (SLACK-RANKED ENGINE) ==================== -->
   <section class="view" id="viewTasks">
+    <div id="deskSideMount" class="desk-side"></div>
     <div class="sec-head"><span class="dot" style="background:var(--urgent)"></span>Urgent</div>
     <div class="card-list" id="listUrgent"></div>
 
@@ -908,7 +935,7 @@
       <button type="button" class="secondary-btn" id="restoreDismissedBtn" style="font-size:13px; color:var(--muted);">Restore Dismissed Calendar Tasks</button>
       <input type="file" id="importFileInput" accept="application/json" style="display:none;">
     </div>
-    <div class="app-version">Today app v5.1 · Dec 11, 2026</div>
+    <div class="app-version">Today app v5.2 · Dec 11, 2026</div>
   </section>
 </main>
 
@@ -1147,7 +1174,7 @@
   const START_HOUR = 6;
   const END_HOUR = 24;
   const PX_PER_HOUR = 54;
-  const WK_PX_PER_HOUR = 34;
+  let WK_PX_PER_HOUR = 34;
 
   const $ = (id) => document.getElementById(id);
 
@@ -3606,7 +3633,8 @@
         const wPct = 100 / ev._totalCols;
         const lPct = ev._col * wPct;
         const blk = document.createElement("div");
-        blk.className = `wk-ev ${ev.cal}`;
+        const wkKind = eventKind(ev);
+        blk.className = `wk-ev ${ev.cal}` + (wkKind ? " k-" + wkKind : "");
         if (ev.syncState === "pending" || ev.syncState === "failed") blk.style.borderLeftStyle = "dashed";
         blk.style.top = (((cStart - START_HOUR * 60) / 60) * WK_PX_PER_HOUR) + "px";
         blk.style.height = Math.max(16, ((cEnd - cStart) / 60) * WK_PX_PER_HOUR - 1) + "px";
@@ -4119,7 +4147,39 @@
     $("syncSeqGcalSettings").checked = Boolean(state.syncSeqToGcal);
   }
 
+  // ---------- Desktop layout ----------
+  const deskQuery = window.matchMedia ? window.matchMedia("(min-width: 1024px)") : { matches: false, addEventListener() {} };
+  let isDesktop = deskQuery.matches;
+  let sidebarTab = "Tasks";
+  function applyDesktopMode() {
+    isDesktop = deskQuery.matches;
+    document.body.classList.toggle("desktop", isDesktop);
+    WK_PX_PER_HOUR = isDesktop ? 48 : 34;
+    if (isDesktop && !state.deskSetup) {
+      // first time on a big screen: start with the full week
+      state.deskSetup = true;
+      state.calSubView = "week";
+      state.weekSpan = 7;
+    }
+  }
+  applyDesktopMode();
+  deskQuery.addEventListener("change", () => { applyDesktopMode(); switchTab(isDesktop ? "Calendar" : activeTab); renderAll(); });
+  if (isDesktop) setTimeout(() => switchTab("Calendar"), 0);
+
   function switchTab(tabName) {
+    if (isDesktop) {
+      // the calendar is always on screen; the buttons choose what's in the right column
+      if (tabName === "Tasks" || tabName === "Settings") sidebarTab = tabName === sidebarTab && tabName === "Settings" ? "Tasks" : tabName;
+      activeTab = "Calendar";
+      document.querySelectorAll(".nav-btn[data-tab]").forEach(b => b.classList.toggle("active", b.dataset.tab === sidebarTab));
+      $("viewCalendar").classList.add("active");
+      $("viewTasks").classList.toggle("active", sidebarTab === "Tasks");
+      $("viewSettings").classList.toggle("active", sidebarTab === "Settings");
+      $("calControlsRow").style.display = "flex";
+      renderHeader();
+      if (sidebarTab === "Settings") renderSettingsView();
+      return;
+    }
     activeTab = tabName;
     document.querySelectorAll(".nav-btn[data-tab]").forEach(b => b.classList.toggle("active", b.dataset.tab === tabName));
     $("viewCalendar").classList.toggle("active", activeTab === "Calendar");
@@ -4970,15 +5030,16 @@
 
     if (state.calSubView === "day") {
       renderWeekStrip();
-      mountDaySchedule($("dayMainMount"), state.selectedDate, state.selectedDate === todayStr, false);
+      mountDaySchedule($("dayMainMount"), state.selectedDate, !isDesktop && state.selectedDate === todayStr, false);
     } else if (state.calSubView === "week") {
       renderWeekView();
     } else {
       renderMonthView();
     }
 
+    if (isDesktop) mountDaySchedule($("deskSideMount"), todayStr, true, false);
     renderTasksView();
-    if (activeTab === "Settings") renderSettingsView();
+    if (activeTab === "Settings" || (isDesktop && sidebarTab === "Settings")) renderSettingsView();
     postStatusSoon();
   }
 
