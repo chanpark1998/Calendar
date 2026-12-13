@@ -434,6 +434,13 @@
   .m-pill.school { background: var(--blue-soft); color: var(--blue); }
   .m-pill.work { background: var(--amber-soft); color: var(--amber); }
   .m-pill.task-urg { background: var(--urgent-soft); color: var(--urgent); }
+  .m-pill.k-work, .allday-pill.k-work { background: color-mix(in srgb, var(--k-work) 18%, transparent); color: var(--k-work); }
+  .m-pill.k-school, .allday-pill.k-school { background: color-mix(in srgb, var(--k-school) 20%, transparent); color: var(--k-school); }
+  .m-pill.k-social, .allday-pill.k-social { background: color-mix(in srgb, var(--k-social) 20%, transparent); color: var(--k-social); }
+  .m-pill.k-church, .allday-pill.k-church { background: color-mix(in srgb, var(--k-church) 18%, transparent); color: var(--k-church); }
+  .m-pill.k-gym, .allday-pill.k-gym { background: color-mix(in srgb, var(--k-gym) 18%, transparent); color: var(--k-gym); }
+  .m-pill.k-other, .allday-pill.k-other { background: var(--sage-soft); color: var(--sage); }
+  .m-pill.k-due, .allday-pill.k-due { background: var(--urgent-soft); color: var(--urgent); }
   .m-pill.task-soon { background: var(--amber-soft); color: var(--amber); }
   .m-more { font-size: 9px; color: var(--muted); text-align: center; font-weight: 600; }
 
@@ -466,6 +473,10 @@
   body.desktop .update-bar { bottom: 96px; left: auto; right: 32px; transform: none; }
   body.desktop .sheet-backdrop .sheet, body.desktop #addSheet .sheet { max-width: 560px; margin: 0 auto; }
   .update-bar { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(86px + env(safe-area-inset-bottom)); z-index: 60; border: 0; border-radius: 999px; padding: 10px 16px; background: var(--sage); color: #10140f; font: inherit; font-size: 14px; font-weight: 700; box-shadow: 0 6px 20px rgba(0,0,0,0.35); }
+  .alert-custom { display: flex; align-items: center; gap: 8px; margin: -2px 0 10px; }
+  .alert-custom select { flex: 1; min-width: 0; font-size: 16px; padding: 9px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--text); }
+  .alert-custom span { color: var(--muted); font-size: 14px; }
+  .alert-custom input { flex: 1; font-size: 16px; padding: 9px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--text); }
   .cat-head { display: flex; align-items: center; gap: 8px; width: 100%; padding: 11px 14px 7px; border: 0; border-top: 1px solid var(--line); background: transparent; color: var(--muted); font: inherit; font-size: 11.5px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; text-align: left; }
   .cat-head:first-child { border-top: 0; }
   .cat-head i { width: 8px; height: 8px; border-radius: 2px; display: inline-block; }
@@ -935,7 +946,7 @@
       <button type="button" class="secondary-btn" id="restoreDismissedBtn" style="font-size:13px; color:var(--muted);">Restore Dismissed Calendar Tasks</button>
       <input type="file" id="importFileInput" accept="application/json" style="display:none;">
     </div>
-    <div class="app-version">Today app v5.2 · Dec 11, 2026</div>
+    <div class="app-version">Today app v5.5 · Dec 11, 2026</div>
   </section>
 </main>
 
@@ -1081,7 +1092,7 @@
         </label>
         <label class="sel-lbl">Alert
           <select id="evAlertSel">
-            <option value="default">Default</option>
+            <option value="default">Calendar default</option>
             <option value="none">None</option>
             <option value="0">At start</option>
             <option value="5">5 min before</option>
@@ -1091,8 +1102,13 @@
             <option value="60">1 hour before</option>
             <option value="120">2 hours before</option>
             <option value="1440">1 day before</option>
+            <option value="attime">At a specific time…</option>
           </select>
         </label>
+      </div>
+      <div class="alert-custom" id="evAlertAt" style="display:none;">
+        <input type="datetime-local" id="evAlertAtInput" aria-label="Alert date and time">
+        <button type="button" class="qchip" id="evAlertAtOk">Set</button>
       </div>
       <details class="ev-more" id="evMore">
         <summary>More options</summary>
@@ -1398,6 +1414,12 @@
   }
   // What kind of event this is, for its color: work, school, social, church, gym, or other
   const PLACE_KIND = { work: "work", utd: "school", school: "school", church: "church", lifegroup: "church", gym: "gym" };
+  // Color class for chips and blocks: "k-<kind>", or "k-due" for all-day deadlines
+  function kindClass(e) {
+    if (e && e.allDay && isDeadlineTitle(e.title || "")) return "k-due";
+    const k = eventKind(e);
+    return k ? "k-" + k : "";
+  }
   function eventKind(e) {
     if (!e || e.isSeq) return "";
     if (isSocialEvent(e)) return "social";
@@ -1727,7 +1749,7 @@
     "presets", "activePreset", "includeGym", "rampLog", "rules", "defaultReminder", "theme",
     "autoRampSwitch", "syncSeqToGcal", "schoolCalendarId", "workCalendarId", "eventCommuteOverrides",
     "completedAutoIds", "dismissedAutoIds", "tasks", "lastActiveDate", "lastRampAutoDate",
-    "rampAutoPreset", "rampAutoReason", "convertedEventIds", "doneLog", "lastReviewWeek", "rampEnds"
+    "rampAutoPreset", "rampAutoReason", "convertedEventIds", "doneLog", "lastReviewWeek", "rampEnds", "deletedTasks"
   ];
   function cloudSnapshot() {
     const o = {};
@@ -1759,32 +1781,36 @@
     const body = { payload: { updatedAt: state.cloudUpdatedAt, data: cloudSnapshot() } };
     // keepalive requests are capped at 64 KB; larger saves go out normally
     const r = await callBackend("state.put", body, keepalive && JSON.stringify(body).length < 60000);
-    if (r && r.ok && r.stale && r.cloud) { // another copy saved newer data
+    if (r && r.ok && r.cloud) { // the backend merged in changes from your other devices
+      const before = JSON.stringify(cloudSnapshot());
       applyCloud(r.cloud);
-      saveState();
-      renderAll();
+      if (JSON.stringify(cloudSnapshot()) !== before) { saveState(); renderAll(); }
     }
   }
   function applyCloud(cloud) {
     const d = cloud.data || {};
     const pendingIds = new Set(state.outbox.map(o => o.localId));
     const localById = new Map((state.tasks || []).map(t => [t.id, t]));
-    CLOUD_FIELDS.forEach(k => { if (d[k] !== undefined && k !== "tasks") state[k] = d[k]; });
+    const unionArr = (x, y) => [...new Set([...(x || []), ...(y || [])])];
+    const keepDone = { completedAutoIds: unionArr(state.completedAutoIds, d.completedAutoIds), dismissedAutoIds: unionArr(state.dismissedAutoIds, d.dismissedAutoIds) };
+    CLOUD_FIELDS.forEach(k => { if (d[k] !== undefined && k !== "tasks" && k !== "deletedTasks") state[k] = d[k]; });
+    Object.assign(state, keepDone);
+    const deleted = Object.assign({}, state.deletedTasks || {}, d.deletedTasks || {});
+    state.deletedTasks = deleted;
     if (Array.isArray(d.tasks)) {
-      const merged = d.tasks.map(t => {
-        const loc = localById.get(t.id);
-        return loc && loc.gtaskId && !t.gtaskId ? Object.assign({}, t, { gtaskId: loc.gtaskId, gtaskListId: loc.gtaskListId }) : t;
-      });
       const cloudIds = new Set(d.tasks.map(t => t.id));
-      // keep tasks added here that haven't reached the cloud yet
-      (state.tasks || []).forEach(t => {
-        if (!cloudIds.has(t.id) && !t.isAuto && (pendingIds.has(t.id) || Date.parse(t.created || 0) > (cloud.updatedAt || 0))) merged.push(t);
-      });
+      const lastSeen = state.cloudUpdatedAt || 0;
+      // A task here that the cloud doesn't have was either added here (keep it) or
+      // removed on another device (drop it).
+      const localKeep = (state.tasks || []).filter(t => cloudIds.has(t.id) ||
+        (!t.isAuto && (pendingIds.has(t.id) || Date.parse(t.created || 0) > (cloud.updatedAt || 0) || (t.mtime || 0) > lastSeen)));
+      const merged = mergeTaskLists(localKeep, d.tasks, deleted);
       state.tasks = merged;
       if (fixOldTaskCategories(state.tasks)) markCloudDirty();
     }
     state.cloudUpdatedAt = cloud.updatedAt || Date.now();
     lastCloudJson = JSON.stringify(cloudSnapshot());
+    stampTaskTimes(true); // what came from the cloud isn't a new edit here
   }
   function handleCloud(cloud) {
     if (cloud === undefined) return; // older Code.gs without settings sync
@@ -1815,7 +1841,33 @@
     try { localStorage.setItem(SAVED_BY_KEY, TAB_ID); } catch (e) {}
     return true;
   }
+  // Each task remembers when it last changed, so two devices can be merged task by task
+  // (the newest change to each task wins) instead of one whole copy overwriting the other.
+  let taskSnap = null;
+  function stampTaskTimes(snapshotOnly = false) {
+    const now = Date.now(), next = {};
+    (state.tasks || []).forEach(t => {
+      const { mtime, ...rest } = t;
+      const j = JSON.stringify(rest);
+      if (!snapshotOnly && taskSnap && taskSnap[t.id] !== j) t.mtime = now;
+      next[t.id] = j;
+    });
+    taskSnap = next;
+  }
+  function mergeTaskLists(local, cloudTasks, deleted) {
+    const byId = new Map();
+    (local || []).forEach(t => byId.set(t.id, t));
+    (cloudTasks || []).forEach(t => {
+      const cur = byId.get(t.id);
+      if (!cur || (t.mtime || 0) >= (cur.mtime || 0)) {
+        // keep the Google Tasks link if only this copy has it
+        byId.set(t.id, cur && cur.gtaskId && !t.gtaskId ? Object.assign({}, t, { gtaskId: cur.gtaskId, gtaskListId: cur.gtaskListId }) : t);
+      }
+    });
+    return [...byId.values()].filter(t => !(deleted[t.id] && deleted[t.id] >= (t.mtime || 0)));
+  }
   function saveState(syncMsg) {
+    if (taskSnap === null) stampTaskTimes(true); else stampTaskTimes();
     markCloudDirty();
     localStorage.setItem(STORE_KEY, JSON.stringify(state));
     try { localStorage.setItem(SAVED_BY_KEY, TAB_ID); } catch (e) {}
@@ -3325,7 +3377,7 @@
 
     alldayEvents.forEach(ev => {
       const pill = document.createElement("span");
-      pill.className = `allday-pill ${ev.cal}`;
+      pill.className = `allday-pill ${ev.cal} ${kindClass(ev)}`;
       pill.textContent = ev.title;
       pill.onclick = () => openEventSheet(ev);
       alldayStrip.appendChild(pill);
@@ -3690,7 +3742,7 @@
       const dayTasks = state.tasks.filter(t => !t.done && !t.doneToday && t.due === ds);
 
       const combined = [
-        ...dayEvs.map(e => ({ label: e.title, cls: e.cal })),
+        ...dayEvs.map(e => ({ label: e.title, cls: kindClass(e) || e.cal })),
         ...dayTasks.map(t => ({ label: t.title, cls: bucket(t) === "urgent" ? "task-urg" : "task-soon" }))
       ];
 
@@ -3911,6 +3963,10 @@
         state.dismissedAutoIds.push(t.id);
       }
       queueTaskDelete(t);
+      state.deletedTasks = state.deletedTasks || {};
+      state.deletedTasks[t.id] = Date.now();
+      // forget deletions older than 60 days
+      Object.keys(state.deletedTasks).forEach(id => { if (Date.now() - state.deletedTasks[id] > 60 * 864e5) delete state.deletedTasks[id]; });
       state.tasks = state.tasks.filter(x => x.id !== t.id);
       saveState();
       renderAll();
@@ -4564,17 +4620,65 @@
 
   // Alert + move chips
   let selectedEvAlert = "default";
+  // "90" -> "1 hour 30 min before", "2880" -> "2 days before"
+  function alertLabel(mins) {
+    const m = Number(mins);
+    if (m === 0) return "At start";
+    const units = [[10080, "week"], [1440, "day"], [60, "hour"]];
+    for (const [size, name] of units) {
+      if (m % size === 0) { const n = m / size; return `${n} ${name}${n === 1 ? "" : "s"} before`; }
+    }
+    if (m > 60) return `${Math.floor(m / 60)} hr ${m % 60} min before`;
+    return `${m} min before`;
+  }
   function setAlertChips() {
     const sel = $("evAlertSel");
-    if (![...sel.options].some(o => o.value === selectedEvAlert)) { // e.g. a 45-min alert set elsewhere
+    sel.querySelectorAll("option[data-custom]").forEach(o => { if (o.value !== selectedEvAlert) o.remove(); });
+    if (![...sel.options].some(o => o.value === selectedEvAlert)) { // e.g. a 45-min alert
       const o = document.createElement("option");
       o.value = selectedEvAlert;
-      o.textContent = `${selectedEvAlert} min before`;
-      sel.appendChild(o);
+      o.dataset.custom = "1";
+      o.textContent = alertLabel(selectedEvAlert);
+      sel.insertBefore(o, sel.querySelector('option[value="custom"]'));
     }
     sel.value = selectedEvAlert;
+    $("evAlertAt").style.display = "none";
   }
-  $("evAlertSel").onchange = () => { selectedEvAlert = $("evAlertSel").value; };
+  // When the event starts, from the form (all-day events start at midnight)
+  function formStartDate() {
+    const d = parseDateStr($("evDate").value || state.selectedDate);
+    if (!editingAllDay) d.setHours(0, toMins($("evStart").value || "09:00"), 0, 0);
+    return d;
+  }
+  function toLocalInput(d) {
+    const p = n => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+  }
+  // Google keeps alerts as "minutes before the start", so a chosen time is saved that way
+  function applyAlertAt() {
+    const v = $("evAlertAtInput").value;
+    if (!v) return;
+    const mins = Math.round((formStartDate().getTime() - new Date(v).getTime()) / 60000);
+    if (mins < 0) { toast("Pick a time before the event starts"); return; }
+    if (mins > 40320) { toast("Google allows alerts up to 4 weeks before"); return; }
+    if (new Date(v).getTime() < Date.now()) { toast("That time has already passed"); return; }
+    selectedEvAlert = String(mins);
+    setAlertChips();
+    const opt = $("evAlertSel").selectedOptions[0];
+    if (opt && opt.dataset.custom) opt.textContent = `${new Date(v).toLocaleString(undefined, { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })} (${alertLabel(mins)})`;
+  }
+  $("evAlertSel").onchange = () => {
+    if ($("evAlertSel").value === "attime") {
+      $("evAlertAt").style.display = "flex";
+      const def = new Date(formStartDate().getTime() - 60 * 60000);
+      $("evAlertAtInput").value = toLocalInput(def);
+      $("evAlertSel").value = selectedEvAlert;
+      return;
+    }
+    selectedEvAlert = $("evAlertSel").value;
+    $("evAlertAt").style.display = "none";
+  };
+  $("evAlertAtOk").onclick = applyAlertAt;
   $("evRepeatSel").onchange = () => { selectedEvRepeat = $("evRepeatSel").value; };
   $("evCommuteSel").onchange = () => { selectedEvCommute = $("evCommuteSel").value; updateDriveHint(); };
   $("evLocation").addEventListener("input", updateDriveHint);
@@ -5186,9 +5290,14 @@
     }, 2500);
   }
 
+  let lastAutoSync = 0;
   function autoSyncIfPossible() {
-    if (backendReady()) syncNow(true);
+    if (!backendReady()) return;
+    lastAutoSync = Date.now();
+    syncNow(true);
   }
+  // On a Mac the window stays "visible" when you switch apps, so also sync when it gets focus
+  window.addEventListener("focus", () => { if (Date.now() - lastAutoSync > 20000) autoSyncIfPossible(); });
 
   // Week strip arrows + swipe
   function shiftWeek(dir) {
@@ -5229,7 +5338,8 @@
         nowLine.style.top = ((nowMins - START_HOUR * 60) / 60) * PX_PER_HOUR + "px";
       }
     }
-    if (minuteTicks % 15 === 0 && !document.hidden) {
+    // every 2 minutes while you're looking at it, so changes from your other devices show up
+    if (minuteTicks % 2 === 0 && !document.hidden) {
       autoSyncIfPossible();
     }
   }, 60000);
