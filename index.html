@@ -946,7 +946,7 @@
       <button type="button" class="secondary-btn" id="restoreDismissedBtn" style="font-size:13px; color:var(--muted);">Restore Dismissed Calendar Tasks</button>
       <input type="file" id="importFileInput" accept="application/json" style="display:none;">
     </div>
-    <div class="app-version">Today app v5.5 · Dec 11, 2026</div>
+    <div class="app-version">Today app v5.6 · Dec 11, 2026</div>
   </section>
 </main>
 
@@ -2329,7 +2329,10 @@
     const deletedGcalIds = new Set(state.outbox.filter(o => o.type === "event.delete" && o.eventId).map(o => o.eventId));
     const range = res._range;
     const outsideRange = e => range && e.gcalId && (e.date < range.from || e.date >= range.to);
-    const localKeep = (state.events || []).filter(e => e.syncState === "failed" || waitingIds.has(e.id) || outsideRange(e));
+    // A calendar Google couldn't read this time keeps the events we already had for it
+    const unreadCals = new Set(calendars.filter(c => c.failed).map(c => c.id));
+    const localKeep = (state.events || []).filter(e => e.syncState === "failed" || waitingIds.has(e.id) || outsideRange(e) ||
+      (e.gcalId && unreadCals.has(e.calendarId || "primary")));
     const localKeepIds = new Set(localKeep.map(e => e.id));
     state.events = [
       ...allMappedEvents.filter(e => !localKeepIds.has(e.id) && !deletedGcalIds.has(e.gcalId)),
