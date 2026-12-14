@@ -179,6 +179,10 @@
     display: flex; justify-content: space-between; align-items: center;
     margin-top: 8px; padding-top: 7px; border-top: 1px solid var(--line); font-size: 12px;
   }
+  .cal-loading { margin: 0 0 10px; padding: 12px 14px; border-radius: 12px; background: var(--card, rgba(127,127,127,.12)); font-size: 14px; display: flex; align-items: center; gap: 10px; }
+  .cal-loading button { margin-left: auto; border: 0; border-radius: 10px; padding: 8px 12px; font-weight: 700; background: var(--sage, #7FB393); color: #10140f; }
+  .cal-loading .spin { width: 14px; height: 14px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: spin .8s linear infinite; flex: none; }
+  @keyframes spin { to { transform: rotate(360deg); } }
   .text-link { border: 0; background: transparent; color: var(--muted); font-size: 12px; font-weight: 600; padding: 2px 0; cursor: pointer; }
   .seq-drawer { display: none; margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--line); }
   .seq-drawer.open { display: block; }
@@ -759,6 +763,7 @@
 
   <!-- ==================== VIEW 1: CALENDAR (DAY / WEEK / MONTH) ==================== -->
   <section class="view active" id="viewCalendar">
+    <div class="cal-loading" id="calLoading" style="display:none;"></div>
     <div id="subDay">
       <div class="strip-nav">
         <button type="button" class="icon-arr" id="prevStripBtn" aria-label="Previous week">‹</button>
@@ -946,7 +951,7 @@
       <button type="button" class="secondary-btn" id="restoreDismissedBtn" style="font-size:13px; color:var(--muted);">Restore Dismissed Calendar Tasks</button>
       <input type="file" id="importFileInput" accept="application/json" style="display:none;">
     </div>
-    <div class="app-version">Today app v5.6 · Dec 11, 2026</div>
+    <div class="app-version">Today app v5.8 · Dec 11, 2026</div>
   </section>
 </main>
 
@@ -968,6 +973,7 @@
     <div class="seq-foot">
       <button type="button" class="text-link" id="toggleSeqDrawer">Routine settings ▾</button>
       <span>
+        <button type="button" class="text-link" id="pauseSeqBtn">Pause</button>
         <button type="button" class="text-link" id="endSeqBtn">End early</button>
         <button type="button" class="text-link" id="resetSeqBtn">Reset</button>
       </span>
@@ -1336,6 +1342,7 @@
   let urgentOpen = false;
   let tickInterval = null;
   let syncInFlight = false;
+  let syncedSinceOpen = false;
   let inFlightOpIds = new Set();
   let undoSnapshot = null;
   // Old browser-login tokens are no longer used
@@ -1451,6 +1458,7 @@
         s0 = cursor; e0 = Math.max(cursor, Date.parse(st.doneAt));
       } else {
         s0 = started && firstUndone ? Math.max(cursor, lastMarkMs(preset)) : cursor;
+        if (started && firstUndone && isPaused(preset)) s0 = Math.max(s0, Date.now());
         firstUndone = false;
         e0 = s0 + estStepMins(key, st) * 60000;
         if (started && i === gi && Date.now() > e0 && s0 <= Date.now()) e0 = Date.now();
@@ -1994,6 +2002,7 @@
 
   const SYNC_AHEAD_DAYS = 400;
   const AUTO_TASK_AHEAD_DAYS = 60; // deadline tasks only for the next two months
+  let firstLoadRetries = 0;
   async function syncNow(silent = false) {
     if (!backendReady()) {
       updateSyncPillUi();
@@ -2004,6 +2013,7 @@
     if (reloadIfOtherTabSaved()) renderAll();
     syncInFlight = true;
     updateSyncPillUi(true);
+    renderCalLoading();
     const ops = buildOpsForSend();
     inFlightOpIds = new Set(ops.map(o => o.opId));
     // Look 13 months ahead so far-off plans (a wedding next May) stay in the app
@@ -2016,6 +2026,10 @@
     inFlightOpIds = new Set();
     if (!res || !res.ok) {
       state.lastSyncError = (res && res.error) || "Sync failed";
+      // nothing on screen yet: try again soon rather than leave it empty
+      if (!visibleEvents().length && state.lastSyncError !== "Unauthorized" && (firstLoadRetries = (firstLoadRetries || 0) + 1) <= 3) {
+        setTimeout(() => syncNow(true), 4000 * firstLoadRetries);
+      }
       saveState();
       renderAll();
       if (!silent) toast(state.lastSyncError === "Unauthorized" ? "Key rejected - check Settings" : `Sync failed: ${state.lastSyncError}`);
@@ -2691,7 +2705,7 @@
     }));
     if (state.syncSeqToGcal && targetDate === todayStr) {
       const rb = routineBlock();
-      blocked.push({ s: rb.sMin, e: rb.eMin });
+      (rb.segs || [rb]).forEach(sg => blocked.push({ s: sg.sMin, e: sg.eMin }));
     }
     blocked.sort((a, b) => a.s - b.s);
 
@@ -2765,7 +2779,47 @@
   function startedToday(preset) {
     return Boolean(preset.startedAt) && localDateStr(new Date(preset.startedAt)) === todayStr;
   }
-  // How long each finished step took: time since the previous completion (or the Start tap)
+  // ---------- Pausing the routine ----------
+  // Pauses are kept as {s, e} times (e empty while paused). Paused time doesn't count
+  // toward any step or the total, so a long gap doesn't wreck your usual times.
+  function todaysPauses(preset) {
+    const from = preset.startedAt ? Date.parse(preset.startedAt) : Infinity;
+    return (preset.pauses || []).filter(p => Date.parse(p.s) >= from);
+  }
+  function isPaused(preset) {
+    return startedToday(preset) && !endedToday(preset) && todaysPauses(preset).some(p => !p.e);
+  }
+  function pausedMsBetween(preset, a, b) {
+    let ms = 0;
+    todaysPauses(preset).forEach(p => {
+      const s0 = Date.parse(p.s), e0 = p.e ? Date.parse(p.e) : Date.now();
+      ms += Math.max(0, Math.min(b, e0) - Math.max(a, s0));
+    });
+    return ms;
+  }
+  function activeMs(preset, a, b) { return Math.max(0, b - a - pausedMsBetween(preset, a, b)); }
+  function pauseRoutine(preset) {
+    if (!startedToday(preset) || isPaused(preset)) return;
+    preset.pauses = todaysPauses(preset);
+    preset.pauses.push({ s: new Date().toISOString(), e: "" });
+  }
+  function unpauseRoutine(preset) {
+    (preset.pauses || []).forEach(p => { if (!p.e) p.e = new Date().toISOString(); });
+  }
+  // The routine's real time split into the stretches you were actually doing it
+  function routineSegments(preset, endMs) {
+    const segs = [];
+    let cur = Date.parse(preset.startedAt);
+    todaysPauses(preset).sort((x, y) => Date.parse(x.s) - Date.parse(y.s)).forEach(p => {
+      const s0 = Date.parse(p.s), e0 = p.e ? Date.parse(p.e) : null;
+      if (s0 > cur) segs.push([cur, Math.min(s0, endMs)]);
+      cur = e0 == null ? Infinity : Math.max(cur, e0);
+    });
+    if (cur < endMs) segs.push([cur, endMs]);
+    return segs.filter(([a, b]) => b > a);
+  }
+
+  // How long each finished step took: time since the previous completion (or the Start tap), minus pauses
   function routineDurations(preset) {
     const out = {};
     if (!preset.startedAt) return out;
@@ -2775,7 +2829,7 @@
       .sort((a, b) => Date.parse(a.doneAt) - Date.parse(b.doneAt))
       .forEach(st => {
         const t = Date.parse(st.doneAt);
-        out[st.id] = Math.max(0, t - prev);
+        out[st.id] = t > prev ? activeMs(preset, prev, t) : 0;
         prev = Math.max(prev, t);
       });
     return out;
@@ -2821,6 +2875,7 @@
   }
   const END_REASONS = ["Ran late", "Plans changed", "Low energy", "Something came up"];
   function endRoutineEarly(presetKey, preset, reason) {
+    unpauseRoutine(preset);
     const nowIso = new Date().toISOString();
     if (!startedToday(preset)) preset.startedAt = nowIso;
     preset.endedAt = nowIso;
@@ -2841,12 +2896,14 @@
   function resetRoutine(preset) {
     preset.endedAt = ""; preset.endReason = "";
     preset.startedAt = "";
+    preset.pauses = [];
     preset.steps.forEach(st => { st.done = false; st.doneAt = ""; });
   }
   function markStep(preset, step, done) {
     const nowIso = new Date().toISOString();
     if (done) {
       if (endedToday(preset)) resumeRoutine(state.activePreset, preset);
+      unpauseRoutine(preset); // checking off a step means you're back at it
       if (!startedToday(preset)) preset.startedAt = nowIso;
       step.done = true;
       step.doneAt = nowIso;
@@ -2873,8 +2930,18 @@
       const endMins = ended ? toLocalMins(Date.parse(preset.endedAt)) : lastMins;
       let eMin = finished ? endMins : Math.max(lastMins + remainingEst, nowMins + 1);
       eMin = Math.min(Math.max(eMin, sMin + 5), 24 * 60);
-      const took = finished ? msShort((ended ? Date.parse(preset.endedAt) : lastMarkMs(preset)) - Date.parse(preset.startedAt)) : "";
-      return { sMin, eMin, title: ended ? `Routine ended early · ${steps.length - remaining.length} of ${steps.length}` : finished ? `Routine done · took ${took}` : `Routine (in progress)` };
+      const finEnd = ended ? Date.parse(preset.endedAt) : lastMarkMs(preset);
+      const took = finished ? msShort(activeMs(preset, Date.parse(preset.startedAt), finEnd)) : "";
+      const paused = isPaused(preset);
+      const title = ended ? `Routine ended early · ${steps.length - remaining.length} of ${steps.length}` : finished ? `Routine done · took ${took}` : paused ? `Routine (paused)` : `Routine (in progress)`;
+      if (!todaysPauses(preset).length) return { sMin, eMin, title };
+      // With pauses, show only the stretches you were actually on it, so the gaps stay open
+      const dayStart = parseDateStr(todayStr).getTime();
+      const endMs = paused ? Date.now() : dayStart + eMin * 60000;
+      const segs = routineSegments(preset, endMs).map(([a, b]) => ({
+        sMin: toLocalMins(a), eMin: Math.min(Math.max(toLocalMins(b), toLocalMins(a) + 5), 24 * 60), title
+      }));
+      return segs.length ? Object.assign(segs[0], { segs }) : { sMin, eMin, title };
     }
     const sMin = toMins(preset.launchTime);
     const total = Math.round(steps.reduce((a, st) => a + estStepMins(key, st), 0)) || 30;
@@ -3031,7 +3098,7 @@
           postStatusNow();
         };
       } else if (nextIdx === -1) {
-        const tookMs = isStarted ? lastMarkMs(preset) - Date.parse(preset.startedAt) : 0;
+        const tookMs = isStarted ? activeMs(preset, Date.parse(preset.startedAt), lastMarkMs(preset)) : 0;
         const avgTotal = avgRoutineTotal(presetKey);
         badgeEl.textContent = `All ${total} done`;
         titleEl.textContent = isStarted ? `Finished in ${msShort(tookMs)}` : "Routine finished for today";
@@ -3053,6 +3120,20 @@
           renderAll();
           postStatusNow();
         };
+      } else if (isPaused(preset)) {
+        const step = activeSteps[nextIdx];
+        const p = todaysPauses(preset).find(x => !x.e);
+        badgeEl.textContent = `Paused · step ${nextIdx + 1} of ${total}`;
+        badgeEl.classList.add("ended");
+        titleEl.textContent = `${nextIdx + 1}. ${step.text}`;
+        nextEl.textContent = `Paused at ${timeOfIso(p.s)} · ${msShort(activeMs(preset, Date.parse(preset.startedAt), Date.now()))} done so far · the clock is stopped`;
+        doneBtnEl.textContent = "Resume";
+        doneBtnEl.onclick = () => {
+          unpauseRoutine(preset);
+          saveState();
+          renderAll();
+          postStatusNow();
+        };
       } else {
         const step = activeSteps[nextIdx];
         const since = Math.max(lastMarkMs(preset), isStarted ? Date.parse(preset.startedAt) : Date.now());
@@ -3062,7 +3143,7 @@
           const tot = document.createElement("span");
           tot.id = "seqTotalElapsed";
           tot.dataset.start = String(Date.parse(preset.startedAt));
-          tot.textContent = ` · ${msShort(Date.now() - Date.parse(preset.startedAt))} in`;
+          tot.textContent = ` · ${msShort(activeMs(preset, Date.parse(preset.startedAt), Date.now()))} in`;
           badgeEl.appendChild(tot);
         }
         titleEl.textContent = `${nextIdx + 1}. ${step.text}`;
@@ -3072,7 +3153,7 @@
         clock.id = "seqElapsed";
         clock.dataset.since = String(since);
         clock.style.cssText = "font-variant-numeric: tabular-nums; font-weight: 700; color: var(--sage);";
-        clock.textContent = `⏱ ${clockFromMs(Date.now() - since)}`;
+        clock.textContent = `⏱ ${clockFromMs(activeMs(preset, since, Date.now()))}`;
         nextEl.appendChild(clock);
         nextEl.appendChild(document.createTextNode(
           (avg != null ? ` · usually ${minsShort(avg)}` : "") + (after ? ` · Next: ${after.text}` : " · last step")
@@ -3289,6 +3370,10 @@
         drawer.classList.toggle("open", seqDrawerOpen);
         drawerToggle.textContent = seqDrawerOpen ? "Hide routine settings ▴" : "Routine settings ▾";
       };
+      const pauseBtn = containerEl.querySelector("#pauseSeqBtn");
+      const canPause = total > 0 && nextIdx !== -1 && isStarted && !endedToday(preset) && !isPaused(preset);
+      pauseBtn.style.display = canPause ? "" : "none";
+      pauseBtn.onclick = () => { pauseRoutine(preset); saveState(); renderAll(); postStatusNow(); };
       const endBtn = containerEl.querySelector("#endSeqBtn");
       const endPanel = containerEl.querySelector("#seqEndPanel");
       const canEnd = total > 0 && nextIdx !== -1 && !endedToday(preset);
@@ -3420,17 +3505,17 @@
 
     if (state.syncSeqToGcal && targetDate === todayStr) {
       const rb = routineBlock();
-      rawTimed.push({
-        id: "seq_anchor",
-        title: rb.title,
-        start: fromMins(rb.sMin),
-        end: rb.eMin >= 24 * 60 ? "00:00" : fromMins(rb.eMin),
-        sMin: rb.sMin,
-        eMin: rb.eMin,
+      (rb.segs || [rb]).forEach((sg, i) => rawTimed.push({
+        id: i ? "seq_anchor_" + i : "seq_anchor",
+        title: sg.title,
+        start: fromMins(sg.sMin),
+        end: sg.eMin >= 24 * 60 ? "00:00" : fromMins(sg.eMin),
+        sMin: sg.sMin,
+        eMin: sg.eMin,
         commuteMins: 0,
         cal: "personal",
         isSeq: true
-      });
+      }));
     }
 
     const timedEvents = computeEffectiveBuffers(rawTimed);
@@ -5121,10 +5206,31 @@
     }
   }
 
+  // A copy of the app with no events yet (e.g. Safari opened from the widget) says what it's
+  // doing instead of showing an empty calendar
+  function renderCalLoading() {
+    const el = $("calLoading");
+    if (!el) return;
+    const empty = !visibleEvents().length;
+    if (!empty || !backendReady()) { el.style.display = "none"; return; }
+    el.replaceChildren();
+    if (syncInFlight || (!syncedSinceOpen && !state.lastSyncError)) {
+      const sp = document.createElement("span"); sp.className = "spin";
+      el.append(sp, document.createTextNode("Loading your calendar from Google…"));
+    } else if (state.lastSyncError) {
+      el.append(document.createTextNode(`Couldn't load your calendar (${state.lastSyncError}).`));
+      const b = document.createElement("button"); b.type = "button"; b.textContent = "Try again";
+      b.onclick = () => { state.lastSyncError = ""; renderCalLoading(); syncNow(false); };
+      el.appendChild(b);
+    } else { el.style.display = "none"; return; }
+    el.style.display = "flex";
+  }
+
   function renderAll() {
     performDailyRolloverIfNeeded();
     renderHeader();
     updateSyncPillUi(false);
+    renderCalLoading();
 
     document.querySelectorAll("#calViewSeg button").forEach(b => b.classList.toggle("on", b.dataset.cview === state.calSubView));
     document.querySelectorAll("#weekSpanSeg button").forEach(b => b.classList.toggle("on", Number(b.dataset.wspan) === state.weekSpan));
@@ -5152,7 +5258,7 @@
 
   // Share routine + urgent tasks with the home-screen widget (via your Apps Script)
   let statusTimer = null;
-  let syncedSinceOpen = false;
+  // (syncedSinceOpen is declared up top with syncInFlight)
   let lastStatusJson = "";
   // The routine you actually did today wins over whichever one is selected right now
   // (tapping another routine to view or edit it shouldn't wipe today's progress from the widget)
@@ -5178,10 +5284,13 @@
         done: steps.filter(st => st.done).length,
         current: nextStep && !endedToday(preset) ? nextStep.text : "",
         startedAt: started ? preset.startedAt : "",
-        stepSince: started && nextStep && !endedToday(preset) ? new Date(lastMarkMs(preset)).toISOString() : "",
+        // shifted later by any paused time, so "now - stepSince" is the time actually spent
+        stepSince: started && nextStep && !endedToday(preset)
+          ? new Date(lastMarkMs(preset) + pausedMsBetween(preset, lastMarkMs(preset), Date.now())).toISOString() : "",
+        paused: isPaused(preset),
         finishedMins: started && endedToday(preset) && nextStep
-          ? Math.round((Date.parse(preset.endedAt) - Date.parse(preset.startedAt)) / 60000)
-          : started && !nextStep ? Math.round((lastMarkMs(preset) - Date.parse(preset.startedAt)) / 60000) : null,
+          ? Math.round(activeMs(preset, Date.parse(preset.startedAt), Date.parse(preset.endedAt)) / 60000)
+          : started && !nextStep ? Math.round(activeMs(preset, Date.parse(preset.startedAt), lastMarkMs(preset)) / 60000) : null,
         endedEarly: Boolean(nextStep && endedToday(preset)),
         endReason: nextStep && endedToday(preset) ? (preset.endReason || "") : "",
         launchTime: preset.launchTime,
@@ -5323,9 +5432,10 @@
 
   setInterval(() => {
     const el = document.getElementById("seqElapsed");
-    if (el && el.dataset.since) el.textContent = `⏱ ${clockFromMs(Date.now() - Number(el.dataset.since))}`;
+    const pr = currentPreset();
+    if (el && el.dataset.since) el.textContent = `⏱ ${clockFromMs(activeMs(pr, Number(el.dataset.since), Date.now()))}`;
     const tot = document.getElementById("seqTotalElapsed");
-    if (tot && tot.dataset.start) tot.textContent = ` · ${msShort(Date.now() - Number(tot.dataset.start))} in`;
+    if (tot && tot.dataset.start) tot.textContent = ` · ${msShort(activeMs(pr, Number(tot.dataset.start), Date.now()))} in`;
   }, 1000);
 
   // 1-minute live clock tick for the red current-time line + 15-minute background sync
