@@ -964,7 +964,7 @@
       <button type="button" class="secondary-btn" id="restoreDismissedBtn" style="font-size:13px; color:var(--muted);">Restore Dismissed Calendar Tasks</button>
       <input type="file" id="importFileInput" accept="application/json" style="display:none;">
     </div>
-    <div class="app-version">Today app v5.11 · Dec 11, 2026</div>
+    <div class="app-version">Today app v5.12 · Dec 11, 2026</div>
   </section>
 </main>
 
@@ -2074,6 +2074,9 @@
   const SYNC_AHEAD_DAYS = 400;
   const AUTO_TASK_AHEAD_DAYS = 60; // deadline tasks only for the next two months
   let firstLoadRetries = 0;
+  // The first sync after opening only fetches the next two weeks, so today's schedule shows
+  // in a few seconds; the full 13 months follow right after in the background.
+  let fullSyncedOnce = false;
   async function syncNow(silent = false) {
     if (!backendReady()) {
       updateSyncPillUi();
@@ -2088,11 +2091,12 @@
     const ops = buildOpsForSend();
     inFlightOpIds = new Set(ops.map(o => o.opId));
     // Look 13 months ahead so far-off plans (a wedding next May) stay in the app
-    const syncFrom = addDaysStr(todayStr, -7), syncTo = addDaysStr(todayStr, SYNC_AHEAD_DAYS);
+    const quick = !fullSyncedOnce;
+    const syncFrom = addDaysStr(todayStr, quick ? -1 : -7), syncTo = addDaysStr(todayStr, quick ? 15 : SYNC_AHEAD_DAYS);
     const timeMin = parseDateStr(syncFrom).toISOString();
     const timeMax = parseDateStr(syncTo).toISOString();
     const res = await callBackend("sync", { ops, timeMin, timeMax });
-    if (res && res.ok) res._range = { from: syncFrom, to: syncTo };
+    if (res && res.ok) { res._range = { from: syncFrom, to: syncTo }; res._quick = quick; }
     syncInFlight = false;
     inFlightOpIds = new Set();
     if (!res || !res.ok) {
@@ -2118,6 +2122,7 @@
     else if (!silent) toast("Synced with Google");
     setTimeout(refreshDriveTimes, 300);
     if (!syncedSinceOpen) { syncedSinceOpen = true; postStatusSoon(); }
+    if (quick) { fullSyncedOnce = true; setTimeout(() => syncNow(true), 300); } // now the rest
     return { ok: true, failures };
   }
 
@@ -2435,7 +2440,11 @@
         notes: prev.notes || t.notes
       }) : t;
     });
-    state.tasks = [...manualTasks, ...hydratedAuto];
+    // A two-week quick sync can't see far-off events: keep their automatic tasks until the full sync
+    const keptAuto = res._quick
+      ? (state.tasks || []).filter(t => t.isAuto && !hydratedAuto.some(h => h.id === t.id) && (!t.due || t.due >= range.to))
+      : [];
+    state.tasks = [...manualTasks, ...hydratedAuto, ...keptAuto];
   }
 
   function mapReminders(r) {
@@ -5557,6 +5566,16 @@
   renderAll();
   window.addEventListener("load", () => {
     setTimeout(autoSyncIfPossible, 400);
+    // A copy with nothing in it yet (e.g. Safari cleared it): fetch the shared tasks and settings
+    // from Drive right away, which is much faster than the calendar sync running alongside it
+    if (backendReady() && !(state.tasks || []).length) {
+      callBackend("state.get", {}).then(r => {
+        if (!r || !r.ok || !r.cloud || (state.tasks || []).length) return;
+        handleCloud(r.cloud);
+        saveState();
+        renderAll();
+      });
+    }
   });
 })();
 </script>
