@@ -183,6 +183,10 @@
   .cal-loading button { margin-left: auto; border: 0; border-radius: 10px; padding: 8px 12px; font-weight: 700; background: var(--sage, #7FB393); color: #10140f; }
   .cal-loading .spin { width: 14px; height: 14px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: spin .8s linear infinite; flex: none; }
   @keyframes spin { to { transform: rotate(360deg); } }
+  .seq-foot-actions { display: flex; align-items: center; gap: 6px; }
+  .seq-foot-actions .text-link:last-child { padding-right: 0; }
+  .seq-foot-actions .text-link { padding: 8px 7px; min-height: 36px; border-radius: 8px; }
+  .seq-foot-actions .text-link:active { background: var(--line); }
   .text-link { border: 0; background: transparent; color: var(--muted); font-size: 12px; font-weight: 600; padding: 2px 0; cursor: pointer; }
   .seq-drawer { display: none; margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--line); }
   .seq-drawer.open { display: block; }
@@ -951,7 +955,7 @@
       <button type="button" class="secondary-btn" id="restoreDismissedBtn" style="font-size:13px; color:var(--muted);">Restore Dismissed Calendar Tasks</button>
       <input type="file" id="importFileInput" accept="application/json" style="display:none;">
     </div>
-    <div class="app-version">Today app v5.9 · Dec 11, 2026</div>
+    <div class="app-version">Today app v5.11 · Dec 11, 2026</div>
   </section>
 </main>
 
@@ -972,7 +976,7 @@
     </div>
     <div class="seq-foot">
       <button type="button" class="text-link" id="toggleSeqDrawer">Routine settings ▾</button>
-      <span>
+      <span class="seq-foot-actions">
         <button type="button" class="text-link" id="pauseSeqBtn">Pause</button>
         <button type="button" class="text-link" id="endSeqBtn">End early</button>
         <button type="button" class="text-link" id="resetSeqBtn">Reset</button>
@@ -1801,8 +1805,13 @@
     const localById = new Map((state.tasks || []).map(t => [t.id, t]));
     const unionArr = (x, y) => [...new Set([...(x || []), ...(y || [])])];
     const keepDone = { completedAutoIds: unionArr(state.completedAutoIds, d.completedAutoIds), dismissedAutoIds: unionArr(state.dismissedAutoIds, d.dismissedAutoIds) };
+    const keepRamp = {
+      presets: mergePresets(state.presets, d.presets),
+      rampLog: mergeRampLog(state.rampLog, d.rampLog)
+    };
+    keepRamp.rampEnds = mergeRampEnds(state.rampEnds, d.rampEnds, keepRamp.presets, todayStr);
     CLOUD_FIELDS.forEach(k => { if (d[k] !== undefined && k !== "tasks" && k !== "deletedTasks") state[k] = d[k]; });
-    Object.assign(state, keepDone);
+    Object.assign(state, keepDone, keepRamp);
     const deleted = Object.assign({}, state.deletedTasks || {}, d.deletedTasks || {});
     state.deletedTasks = deleted;
     if (Array.isArray(d.tasks)) {
@@ -1851,9 +1860,17 @@
   }
   // Each task remembers when it last changed, so two devices can be merged task by task
   // (the newest change to each task wins) instead of one whole copy overwriting the other.
-  let taskSnap = null;
+  let taskSnap = null, presetSnap = {};
   function stampTaskTimes(snapshotOnly = false) {
     const now = Date.now(), next = {};
+    const nextP = {};
+    Object.keys(state.presets || {}).forEach(k => {
+      const { mtime, ...rest } = state.presets[k];
+      const j = JSON.stringify(rest);
+      if (!snapshotOnly && taskSnap && presetSnap[k] !== undefined && presetSnap[k] !== j) state.presets[k].mtime = now;
+      nextP[k] = j;
+    });
+    presetSnap = nextP;
     (state.tasks || []).forEach(t => {
       const { mtime, ...rest } = t;
       const j = JSON.stringify(rest);
@@ -1862,6 +1879,40 @@
     });
     taskSnap = next;
   }
+  // ---------- Routines: merged one routine at a time ----------
+  // A routine's "last touched" time: its edit stamp or the latest thing you did in it.
+  // Whichever copy touched a routine last wins, so a device that's behind can't undo it.
+  function presetStamp(p) {
+    if (!p) return 0;
+    const ts = [p.mtime || 0, Date.parse(p.startedAt || "") || 0, Date.parse(p.endedAt || "") || 0];
+    (p.steps || []).forEach(st => ts.push(Date.parse(st.doneAt || "") || 0));
+    (p.pauses || []).forEach(x => ts.push(Date.parse(x.s || "") || 0, Date.parse(x.e || "") || 0));
+    return Math.max(...ts);
+  }
+  function mergePresets(local, cloudP) {
+    const out = Object.assign({}, local || {});
+    Object.keys(cloudP || {}).forEach(k => {
+      if (!out[k] || presetStamp(cloudP[k]) >= presetStamp(out[k])) out[k] = cloudP[k];
+    });
+    return out;
+  }
+  // Routine history: keep every day from both copies (the fuller entry wins a tie)
+  function mergeRampLog(a, b) {
+    const by = new Map();
+    (a || []).concat(b || []).forEach(e => {
+      const k = e.date + "|" + e.preset, cur = by.get(k);
+      if (!cur || (e.steps || []).length >= (cur.steps || []).length) by.set(k, e);
+    });
+    return [...by.values()].sort((x, y) => (x.date < y.date ? -1 : x.date > y.date ? 1 : 0)).slice(-150);
+  }
+  // "Ended early" notes: from both copies, except one for a routine that was picked back up
+  function mergeRampEnds(a, b, presets, today) {
+    const by = new Map();
+    (a || []).concat(b || []).forEach(e => by.set(e.date + "|" + e.preset, e));
+    return [...by.values()].filter(e => !(e.date === today && presets[e.preset] && !presets[e.preset].endedAt))
+      .sort((x, y) => (x.date < y.date ? -1 : x.date > y.date ? 1 : 0));
+  }
+
   function mergeTaskLists(local, cloudTasks, deleted) {
     const byId = new Map();
     (local || []).forEach(t => byId.set(t.id, t));
@@ -1908,6 +1959,12 @@
       applyAutoRampIfNeeded(true);
       state.lastActiveDate = current;
       state.selectedDate = current;
+      // The new-day reset counts as happening at midnight, not now: if you already started or
+      // checked things off today on another device, that newer progress still wins the merge.
+      const midnight = parseDateStr(current).getTime();
+      Object.values(state.presets).forEach(p => { p.mtime = midnight; });
+      (state.tasks || []).forEach(t => { if (t.repeat && t.repeat !== "none" && !t.done) t.mtime = Math.max(t.mtime || 0, midnight); });
+      stampTaskTimes(true);
       saveState();
       return true;
     }
@@ -5457,6 +5514,8 @@
         nowLine.style.top = ((nowMins - START_HOUR * 60) / 60) * PX_PER_HOUR + "px";
       }
     }
+    // a tab left open for days still picks up new versions (reloads only when you're not editing)
+    if (minuteTicks % 30 === 0) checkForUpdate(true);
     // every 2 minutes while you're looking at it, so changes from your other devices show up
     if (minuteTicks % 2 === 0 && !document.hidden) {
       autoSyncIfPossible();
