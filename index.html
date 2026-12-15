@@ -951,7 +951,7 @@
       <button type="button" class="secondary-btn" id="restoreDismissedBtn" style="font-size:13px; color:var(--muted);">Restore Dismissed Calendar Tasks</button>
       <input type="file" id="importFileInput" accept="application/json" style="display:none;">
     </div>
-    <div class="app-version">Today app v5.8 · Dec 11, 2026</div>
+    <div class="app-version">Today app v5.9 · Dec 11, 2026</div>
   </section>
 </main>
 
@@ -2890,6 +2890,12 @@
     if (state.rampEnds.length > 120) state.rampEnds = state.rampEnds.slice(-120);
   }
   function resumeRoutine(presetKey, preset) {
+    // The time between ending and picking it back up counts as a pause: it leaves a gap in
+    // the timeline and isn't added to any step
+    if (startedToday(preset) && preset.endedAt && Date.parse(preset.endedAt) >= Date.parse(preset.startedAt)) {
+      preset.pauses = todaysPauses(preset);
+      preset.pauses.push({ s: preset.endedAt, e: new Date().toISOString() });
+    }
     preset.endedAt = ""; preset.endReason = "";
     state.rampEnds = (state.rampEnds || []).filter(e => !(e.date === todayStr && e.preset === presetKey));
   }
