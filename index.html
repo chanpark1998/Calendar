@@ -305,16 +305,19 @@
     background: var(--sage-soft); display: flex; flex-direction: column; justify-content: center; z-index: 2;
   }
   /* Event kinds: one muted, earthy palette so the timeline reads as one design */
-  :root { --k-work: #9c7426; --k-school: #4c6e8c; --k-social: #7d5f8a; --k-church: #8a7650; --k-gym: #6b7f35; }
-  :root[data-theme="dark"] { --k-work: #c9a15b; --k-school: #7f9db5; --k-social: #a88bb3; --k-church: #bba785; --k-gym: #a3b86c; }
+  :root { --k-work: #9c7426; --k-school: #4c6e8c; --k-social: #7d5f8a; --k-church: #8a7650; --k-gym: #6b7f35; --k-free: #a5694f; --k-winddown: #8592a4; --k-sleep: #56647a; }
+  :root[data-theme="dark"] { --k-work: #c9a15b; --k-school: #7f9db5; --k-social: #a88bb3; --k-church: #bba785; --k-gym: #a3b86c; --k-free: #d39a80; --k-winddown: #a7b2c2; --k-sleep: #7d8ba0; }
   @media (prefers-color-scheme: dark) {
-    :root[data-theme="system"] { --k-work: #c9a15b; --k-school: #7f9db5; --k-social: #a88bb3; --k-church: #bba785; --k-gym: #a3b86c; }
+    :root[data-theme="system"] { --k-work: #c9a15b; --k-school: #7f9db5; --k-social: #a88bb3; --k-church: #bba785; --k-gym: #a3b86c; --k-free: #d39a80; --k-winddown: #a7b2c2; --k-sleep: #7d8ba0; }
   }
   .cal-block.k-work { border-left-color: var(--k-work); background: color-mix(in srgb, var(--k-work) 16%, transparent); }
   .cal-block.k-school { border-left-color: var(--k-school); background: color-mix(in srgb, var(--k-school) 16%, transparent); }
   .cal-block.k-social { border-left-color: var(--k-social); background: color-mix(in srgb, var(--k-social) 16%, transparent); }
   .cal-block.k-church { border-left-color: var(--k-church); background: color-mix(in srgb, var(--k-church) 16%, transparent); }
   .cal-block.k-gym { border-left-color: var(--k-gym); background: color-mix(in srgb, var(--k-gym) 16%, transparent); }
+  .cal-block.k-free { border-left-color: var(--k-free); background: color-mix(in srgb, var(--k-free) 16%, transparent); }
+  .cal-block.k-winddown { border-left-color: var(--k-winddown); background: color-mix(in srgb, var(--k-winddown) 18%, transparent); }
+  .cal-block.k-sleep { border-left-color: var(--k-sleep); background: color-mix(in srgb, var(--k-sleep) 22%, transparent); }
   .cal-block .gym-band { position: absolute; left: 0; right: 0; background: color-mix(in srgb, var(--k-gym) 22%, transparent); border-left: 3.5px solid var(--k-gym); margin-left: -3.5px; pointer-events: none; }
   .cal-block .gym-band span { position: absolute; right: 6px; bottom: 2px; font-size: 10px; font-weight: 700; color: var(--k-gym); }
   .kind-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 6px 12px 2px; font-size: 11px; color: var(--muted); }
@@ -403,6 +406,9 @@
   .wk-ev.k-social { background: color-mix(in srgb, var(--k-social) 18%, transparent); border-left-color: var(--k-social); }
   .wk-ev.k-church { background: color-mix(in srgb, var(--k-church) 18%, transparent); border-left-color: var(--k-church); }
   .wk-ev.k-gym { background: color-mix(in srgb, var(--k-gym) 18%, transparent); border-left-color: var(--k-gym); }
+  .wk-ev.k-free { background: color-mix(in srgb, var(--k-free) 18%, transparent); border-left-color: var(--k-free); }
+  .wk-ev.k-winddown { background: color-mix(in srgb, var(--k-winddown) 20%, transparent); border-left-color: var(--k-winddown); }
+  .wk-ev.k-sleep { background: color-mix(in srgb, var(--k-sleep) 24%, transparent); border-left-color: var(--k-sleep); }
   body.desktop .wk-ev { font-size: 11.5px; padding: 4px 6px; }
 
   .month-card {
@@ -447,6 +453,9 @@
   .m-pill.k-social, .allday-pill.k-social { background: color-mix(in srgb, var(--k-social) 20%, transparent); color: var(--k-social); }
   .m-pill.k-church, .allday-pill.k-church { background: color-mix(in srgb, var(--k-church) 18%, transparent); color: var(--k-church); }
   .m-pill.k-gym, .allday-pill.k-gym { background: color-mix(in srgb, var(--k-gym) 18%, transparent); color: var(--k-gym); }
+  .m-pill.k-free, .allday-pill.k-free { background: color-mix(in srgb, var(--k-free) 18%, transparent); color: var(--k-free); }
+  .m-pill.k-winddown, .allday-pill.k-winddown { background: color-mix(in srgb, var(--k-winddown) 20%, transparent); color: var(--k-winddown); }
+  .m-pill.k-sleep, .allday-pill.k-sleep { background: color-mix(in srgb, var(--k-sleep) 20%, transparent); color: var(--k-sleep); }
   .m-pill.k-other, .allday-pill.k-other { background: var(--sage-soft); color: var(--sage); }
   .m-pill.k-due, .allday-pill.k-due { background: var(--urgent-soft); color: var(--urgent); }
   .m-pill.task-soon { background: var(--amber-soft); color: var(--amber); }
@@ -1423,7 +1432,7 @@
   function isSocialEvent(e) {
     return e.tag ? e.tag === "social" : isSocialTitle(e.title);
   }
-  // What kind of event this is, for its color: work, school, social, church, gym, or other
+  // What kind of event this is, for its color: work, school, social, church, gym, free, winddown, sleep, or other
   const PLACE_KIND = { work: "work", utd: "school", school: "school", church: "church", lifegroup: "church", gym: "gym" };
   // Color class for chips and blocks: "k-<kind>", or "k-due" for all-day deadlines
   function kindClass(e) {
@@ -1433,6 +1442,11 @@
   }
   function eventKind(e) {
     if (!e || e.isSeq) return "";
+    const tt = String(e.title || "").trim().toLowerCase();
+    // Evening sleep routine: free time (clay), then wind down and lights out (dusk slate)
+    if (/^free time\b/.test(tt)) return "free";
+    if (/^wind[\s-]?down\b/.test(tt)) return "winddown";
+    if (/^lights[\s-]?out\b/.test(tt)) return "sleep";
     if (isSocialEvent(e)) return "social";
     const t = String(e.title || "").toLowerCase();
     let dest = null;
