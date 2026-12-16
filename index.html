@@ -316,6 +316,23 @@
   .cal-block.k-church { border-left-color: var(--k-church); background: color-mix(in srgb, var(--k-church) 16%, transparent); }
   .cal-block.k-gym { border-left-color: var(--k-gym); background: color-mix(in srgb, var(--k-gym) 16%, transparent); }
   .cal-block.k-free { border-left-color: var(--k-free); background: color-mix(in srgb, var(--k-free) 16%, transparent); }
+  /* Free time and wind down are time you've set aside, not plans: muted dashed outlines behind your plans */
+  :root { --k-free-line: #b08670; --k-wind-line: #8a92a0; --k-lights: #8f7232; }
+  :root[data-theme="dark"] { --k-free-line: #8f6f62; --k-wind-line: #6f7684; --k-lights: #e2cf9e; }
+  @media (prefers-color-scheme: dark) { :root[data-theme="system"] { --k-free-line: #8f6f62; --k-wind-line: #6f7684; --k-lights: #e2cf9e; } }
+  .cal-routine { position: absolute; left: 4px; right: 4px; border: 1.5px dashed var(--k-free-line); border-radius: 10px; z-index: 1; cursor: pointer; box-sizing: border-box; }
+  .cal-routine.winddown { border-color: var(--k-wind-line); }
+  .cal-routine.join-bottom { border-bottom: 0; border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+  .cal-routine.join-top { border-top: 0; border-top-left-radius: 0; border-top-right-radius: 0;
+    background: repeating-linear-gradient(90deg, var(--k-free-line) 0 4px, transparent 4px 7px, var(--k-wind-line) 7px 11px, transparent 11px 14px) top / 100% 1.5px no-repeat; }
+  .cal-routine .r-lbl { position: absolute; left: 10px; right: 10px; bottom: 5px; display: flex; justify-content: space-between; font-size: 12px; font-weight: 500; color: var(--k-free-line); white-space: nowrap; overflow: hidden; }
+  .cal-routine.winddown .r-lbl { color: var(--k-wind-line); top: 50%; bottom: auto; transform: translateY(-50%); }
+  .cal-routine .r-cut { position: absolute; left: 0; right: 0; background: color-mix(in srgb, var(--k-free-line) 18%, transparent); pointer-events: none; }
+  .cal-lights { position: absolute; left: -6px; right: 4px; border-top: 2px solid var(--k-lights); z-index: 3; cursor: pointer; }
+  .cal-lights span { position: absolute; left: 10px; top: -10px; background: var(--surface); padding: 0 6px; font-size: 12px; font-weight: 600; color: var(--k-lights); }
+  .cal-block.cont { border-left-style: dashed; }
+  .wk-ev.k-free, .wk-ev.k-winddown { background: transparent !important; border: 1px dashed var(--k-free-line) !important; }
+  .wk-ev.k-winddown { border-color: var(--k-wind-line) !important; }
   .cal-block.k-winddown { border-left-color: var(--k-winddown); background: color-mix(in srgb, var(--k-winddown) 18%, transparent); }
   .cal-block.k-sleep { border-left-color: var(--k-sleep); background: color-mix(in srgb, var(--k-sleep) 22%, transparent); }
   .cal-block .gym-band { position: absolute; left: 0; right: 0; background: color-mix(in srgb, var(--k-gym) 22%, transparent); border-left: 3.5px solid var(--k-gym); margin-left: -3.5px; pointer-events: none; }
@@ -964,7 +981,7 @@
       <button type="button" class="secondary-btn" id="restoreDismissedBtn" style="font-size:13px; color:var(--muted);">Restore Dismissed Calendar Tasks</button>
       <input type="file" id="importFileInput" accept="application/json" style="display:none;">
     </div>
-    <div class="app-version">Today app v5.12 · Dec 11, 2026</div>
+    <div class="app-version">Today app v5.13 · Dec 11, 2026</div>
   </section>
 </main>
 
@@ -1440,6 +1457,61 @@
     const k = eventKind(e);
     return k ? "k-" + k : "";
   }
+  // A piece of an overnight event (the part after midnight) opens the event it belongs to
+  function originalOf(ev) {
+    if (!ev || !ev.contOf) return ev;
+    return (state.events || []).find(x => x.id === ev.contOf) || ev;
+  }
+  // Free time and wind down as dashed outlines (wind down wins where they overlap), lights out as a line
+  function drawEveningRoutine(canvas, routine, lights) {
+    const pxOf = m => ((m - START_HOUR * 60) / 60) * PX_PER_HOUR;
+    const winds = routine.filter(e => eventKind(e) === "winddown");
+    const pieces = routine.map(e => {
+      const p = { ev: e, s: e.sMin, e: e.eMin, cutFrom: null };
+      if (eventKind(e) === "free") {
+        const w = winds.find(x => x.sMin < p.e && x.eMin > p.s && x.sMin > p.s);
+        if (w) { if (p.e > w.sMin) p.cutFrom = w.sMin; p.e = Math.min(p.e, w.sMin); }
+      }
+      return p;
+    }).sort((a, b) => a.s - b.s);
+    pieces.forEach((p, i) => {
+      const s0 = Math.max(p.s, START_HOUR * 60), e0 = Math.min(p.e, END_HOUR * 60);
+      if (e0 <= s0) return;
+      const prev = pieces[i - 1], next = pieces[i + 1];
+      const el = document.createElement("div");
+      const kind = eventKind(p.ev);
+      el.className = "cal-routine " + kind + (next && Math.abs(next.s - p.e) < 1 ? " join-bottom" : "") + (prev && Math.abs(prev.e - p.s) < 1 ? " join-top" : "");
+      el.style.top = pxOf(s0) + "px";
+      el.style.height = (pxOf(e0) - pxOf(s0)) + "px";
+      const lbl = document.createElement("div");
+      lbl.className = "r-lbl";
+      lbl.innerHTML = kind === "free"
+        ? `<span></span><span>${escHtml(p.ev.title)} · until ${fmt12(fromMins(p.e % (24 * 60)))}</span>`
+        : `<span>${escHtml(p.ev.title)}</span><span>${fmt12(p.ev.start)}</span>`;
+      el.appendChild(lbl);
+      // the part of Free time that wind down took over: a faint warm tint inside wind down
+      const cutFree = kind === "winddown" && pieces.find(q => q.cutFrom === p.s);
+      if (cutFree) {
+        const t = document.createElement("div");
+        t.className = "r-cut";
+        t.style.top = "0px";
+        t.style.height = (pxOf(Math.min(cutFree.ev.eMin, p.e)) - pxOf(p.s)) + "px";
+        el.appendChild(t);
+      }
+      el.onclick = () => openEventSheet(p.ev);
+      canvas.appendChild(el);
+    });
+    lights.forEach(ev => {
+      if (ev.sMin < START_HOUR * 60 || ev.sMin > END_HOUR * 60) return;
+      const el = document.createElement("div");
+      el.className = "cal-lights";
+      el.style.top = pxOf(ev.sMin) + "px";
+      el.innerHTML = `<span>☾ ${escHtml(ev.title)} · ${fmt12(ev.start)}</span>`;
+      el.onclick = () => openEventSheet(ev);
+      canvas.appendChild(el);
+    });
+  }
+
   function eventKind(e) {
     if (!e || e.isSeq) return "";
     const tt = String(e.title || "").trim().toLowerCase();
@@ -1614,10 +1686,11 @@
       r.end = { date: addDaysStr(ev.date, 1) };
     } else {
       // Ends at midnight or wraps past it -> end is on the next day
-      const overnight = ev.end === "00:00" || toMins(ev.end) <= toMins(ev.start);
+      const endClock = ev.realEnd || ev.end;
+      const overnight = endClock === "00:00" || toMins(endClock) <= toMins(ev.start);
       const endDate = overnight ? addDaysStr(ev.date, 1) : ev.date;
       r.start = { dateTime: `${ev.date}T${ev.start}:00`, timeZone: tz };
-      r.end = { dateTime: `${endDate}T${ev.end}:00`, timeZone: tz };
+      r.end = { dateTime: `${endDate}T${endClock}:00`, timeZone: tz };
     }
     const rem = String(ev.reminder || "default");
     if (rem === "default") r.reminders = { useDefault: true };
@@ -2192,8 +2265,26 @@
           const eDt = new Date(item.end.dateTime);
           const date = localDateStr(sDt);
           const start = localTimeStr(sDt);
-          const end = localDateStr(eDt) > date ? "00:00" : localTimeStr(eDt);
+          const endDate = localDateStr(eDt), endClock = localTimeStr(eDt);
+          const crosses = endDate > date && !(endClock === "00:00" && endDate === addDaysStr(date, 1));
+          const end = endDate > date ? "00:00" : endClock;
+          // Past midnight (a late night out, a flight): the rest shows on the following day(s)
+          if (crosses) {
+            let ds = addDaysStr(date, 1), guard = 0;
+            while (ds <= endDate && guard < 3) {
+              const pieceEnd = ds === endDate ? endClock : "00:00";
+              if (!(ds === endDate && endClock === "00:00")) {
+                allMappedEvents.push({
+                  id: `${item.id}_${ds}`, gcalId: item.id, calendarId: cal.id, seriesId: item.recurringEventId || "", contOf: item.id,
+                  accessRole: cal.accessRole || "reader", readOnly: !cal.writable, reminder: mapReminders(item.reminders), description: item.description || "", tag: "", kind: "", taskId: "",
+                  date: ds, title, location, commuteMins: 0, commuteMode: "0", allDay: false, start: "00:00", end: pieceEnd, cal: evCalType
+                });
+              }
+              ds = addDaysStr(ds, 1); guard++;
+            }
+          }
           allMappedEvents.push({
+            realEnd: crosses ? endClock : "",
             id: item.id,
             gcalId: item.id,
             calendarId: cal.id,
@@ -2424,8 +2515,10 @@
     const localKeep = (state.events || []).filter(e => e.syncState === "failed" || waitingIds.has(e.id) || outsideRange(e) ||
       (e.gcalId && unreadCals.has(e.calendarId || "primary")));
     const localKeepIds = new Set(localKeep.map(e => e.id));
+    // Never show the same Google event twice on one day (a kept local copy and Google's copy)
+    const localKeepKeys = new Set(localKeep.filter(e => e.gcalId).map(e => e.gcalId + "|" + e.date));
     state.events = [
-      ...allMappedEvents.filter(e => !localKeepIds.has(e.id) && !deletedGcalIds.has(e.gcalId)),
+      ...allMappedEvents.filter(e => !localKeepIds.has(e.id) && !deletedGcalIds.has(e.gcalId) && !localKeepKeys.has(e.gcalId + "|" + e.date)),
       ...localKeep
     ];
 
@@ -3556,6 +3649,14 @@
       pill.onclick = () => openEventSheet(ev);
       alldayStrip.appendChild(pill);
     });
+    // the end of something from the night before (e.g. a flight landing at 2:35 AM) shows up here
+    dayAllEvents.filter(e => e.contOf && !e.allDay && toEndMins(e.end) <= START_HOUR * 60).forEach(ev => {
+      const pill = document.createElement("span");
+      pill.className = `allday-pill ${ev.cal} ${kindClass(ev)}`;
+      pill.textContent = `↳ ${ev.title} · until ${fmt12(ev.end)}`;
+      pill.onclick = () => openEventSheet(originalOf(ev));
+      alldayStrip.appendChild(pill);
+    });
     const addAd = document.createElement("button");
     addAd.type = "button";
     addAd.className = "allday-add";
@@ -3583,7 +3684,7 @@
     }
 
     const rawTimed = dayAllEvents
-      .filter(e => !e.allDay)
+      .filter(e => !e.allDay && !(e.contOf && toEndMins(e.end) <= START_HOUR * 60))
       .map(e => {
         const cMins = e.commuteMins ?? inferCommuteMins(e.title, e.location || "", "auto");
         return { ...e, sMin: toMins(e.start), eMin: toEndMins(e.end), commuteMins: cMins, isSeq: false };
@@ -3631,7 +3732,11 @@
       }
     });
 
-    const laidOut = layoutTimedEvents(timedEvents);
+    // Free time / wind down / lights out are drawn separately; only real plans share the lanes
+    const isRoutineEv = ev => !ev.isSeq && ["free", "winddown"].includes(eventKind(ev));
+    const isLightsEv = ev => !ev.isSeq && /^lights[\s-]?out\b/i.test(String(ev.title || "").trim());
+    const laidOut = layoutTimedEvents(timedEvents.filter(ev => !isRoutineEv(ev) && !isLightsEv(ev)));
+    drawEveningRoutine(canvas, timedEvents.filter(isRoutineEv), timedEvents.filter(isLightsEv));
 
     const bufferedIntervals = timedEvents.map(ev => ({
       sMin: Math.max(START_HOUR * 60, ev.sMin - (ev._preBuf || 0)),
@@ -3687,7 +3792,9 @@
       blk.style.height = heightPx + "px";
       blk.style.left = `calc(${leftPct}% + 4px)`;
       blk.style.width = `calc(${widthPct}% - 8px)`;
-      blk.innerHTML = `<div class="b-title">${escHtml(ev.title)}${syncBadge}</div><div class="b-time">${fmt12(ev.start)}${isCompact ? "" : " - " + fmt12(ev.end)}</div>`;
+      if (ev.contOf) blk.classList.add("cont");
+      const timeTxt = ev.contOf ? `until ${fmt12(ev.end === "00:00" ? "23:59" : ev.end)}` : `${fmt12(ev.start)}${isCompact ? "" : " - " + fmt12(ev.realEnd || ev.end)}`;
+      blk.innerHTML = `<div class="b-title">${ev.contOf ? "↳ " : ""}${escHtml(ev.title)}${syncBadge}</div><div class="b-time">${timeTxt}</div>`;
       if (ev.isSeq && targetDate === todayStr) {
         const g = routineGymSpan();
         if (g) {
@@ -3709,7 +3816,7 @@
           seqDrawerOpen = true;
           renderAll();
         } else {
-          openEventSheet(ev);
+          openEventSheet(originalOf(ev));
         }
       };
       canvas.appendChild(blk);
@@ -4708,6 +4815,7 @@
       allDay: Boolean(f.allDay),
       start: f.allDay ? "00:00" : f.start,
       end: f.allDay ? "23:59" : f.end,
+      realEnd: f.allDay ? "" : (f.realEnd || ""),
       cal: f.cal || "personal",
       repeat: f.repeat || "none",
       reminder: f.reminder != null ? String(f.reminder) : String(state.defaultReminder || "default"),
@@ -4886,7 +4994,7 @@
     $("evDate").value = ev ? ev.date : state.selectedDate;
     $("evLocation").value = ev ? (ev.location || "") : "";
     const startVal = ev && !ev.allDay ? ev.start : defaultStart;
-    const endVal = ev && !ev.allDay ? ev.end : defaultEnd;
+    const endVal = ev && !ev.allDay ? (ev.realEnd || ev.end) : defaultEnd;
     $("evStart").value = startVal;
     $("evEnd").value = endVal;
     $("evCal").value = ev ? ev.cal : "personal";
@@ -5011,8 +5119,11 @@
     const commuteMins = editingAllDay ? 0 : inferCommuteMins(title, location, selectedEvCommute);
     const start = editingAllDay ? "00:00" : ($("evStart").value || "15:00");
     let end = editingAllDay ? "23:59" : ($("evEnd").value || fromMins(toMins(start) + 60));
+    let realEnd = "";
     if (!editingAllDay && end !== "00:00" && toMins(end) <= toMins(start)) {
-      end = fromMins(toMins(start) + 60);
+      // 10 PM - 1 AM, 11:25 AM - 2:35 AM: runs past midnight. Anything else is a typo -> one hour.
+      if (toMins(start) >= 11 * 60 && toMins(end) <= 12 * 60) { realEnd = end; end = "00:00"; }
+      else end = fromMins(toMins(start) + 60);
     }
     const cal = $("evCal").value;
     let localId;
@@ -5024,7 +5135,7 @@
       if (target.gcalId) state.eventCommuteOverrides[target.gcalId] = selectedEvCommute;
       const oldDate = target.date;
       const following = selectedEvScope === "following" && target.seriesId && target.gcalId;
-      const changes = { title, location, commuteMins, commuteMode: selectedEvCommute, allDay: editingAllDay, start, end, cal, reminder: selectedEvAlert, tag: selectedEvTag };
+      const changes = { title, location, commuteMins, commuteMode: selectedEvCommute, allDay: editingAllDay, start, end, realEnd, cal, reminder: selectedEvAlert, tag: selectedEvTag };
       Object.assign(target, changes, { date: targetDate });
       if (following) {
         // Show the change on the later copies right away; Google sends the real ones on the next sync
@@ -5038,7 +5149,7 @@
       else queueEventInsert(target); // never reached Google (pending or failed): try again
       localId = target.id;
     } else {
-      localId = createEventLocal({ title, date: targetDate, start, end, allDay: editingAllDay, location, cal, repeat: selectedEvRepeat, commuteMode: selectedEvCommute, reminder: selectedEvAlert, tag: selectedEvTag });
+      localId = createEventLocal({ title, date: targetDate, start, end, realEnd, allDay: editingAllDay, location, cal, repeat: selectedEvRepeat, commuteMode: selectedEvCommute, reminder: selectedEvAlert, tag: selectedEvTag });
     }
     state.selectedDate = targetDate;
     saveState();
