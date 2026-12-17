@@ -317,9 +317,9 @@
   .cal-block.k-gym { border-left-color: var(--k-gym); background: color-mix(in srgb, var(--k-gym) 16%, transparent); }
   .cal-block.k-free { border-left-color: var(--k-free); background: color-mix(in srgb, var(--k-free) 16%, transparent); }
   /* Free time and wind down are time you've set aside, not plans: muted dashed outlines behind your plans */
-  :root { --k-free-line: #b08670; --k-wind-line: #8a92a0; --k-lights: #8f7232; }
-  :root[data-theme="dark"] { --k-free-line: #8f6f62; --k-wind-line: #6f7684; --k-lights: #e2cf9e; }
-  @media (prefers-color-scheme: dark) { :root[data-theme="system"] { --k-free-line: #8f6f62; --k-wind-line: #6f7684; --k-lights: #e2cf9e; } }
+  :root { --k-free-line: #b08670; --k-wind-line: #8a92a0; --k-lights: #8f7232; --k-dawn: #b0704f; }
+  :root[data-theme="dark"] { --k-free-line: #8f6f62; --k-wind-line: #6f7684; --k-lights: #e2cf9e; --k-dawn: #e7b49a; }
+  @media (prefers-color-scheme: dark) { :root[data-theme="system"] { --k-free-line: #8f6f62; --k-wind-line: #6f7684; --k-lights: #e2cf9e; --k-dawn: #e7b49a; } }
   .cal-routine { position: absolute; left: 4px; right: 4px; border: 1.5px dashed var(--k-free-line); border-radius: 10px; z-index: 1; cursor: pointer; box-sizing: border-box; }
   .cal-routine.winddown { border-color: var(--k-wind-line); }
   .cal-routine.join-bottom { border-bottom: 0; border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
@@ -329,6 +329,9 @@
   .cal-routine.winddown .r-lbl { color: var(--k-wind-line); top: 50%; bottom: auto; transform: translateY(-50%); }
   .cal-routine .r-cut { position: absolute; left: 0; right: 0; background: color-mix(in srgb, var(--k-free-line) 18%, transparent); pointer-events: none; }
   .cal-lights { position: absolute; left: -6px; right: 4px; border-top: 2px solid var(--k-lights); z-index: 3; cursor: pointer; }
+  .cal-wake { position: absolute; left: -6px; right: 4px; border-top: 2px solid var(--k-dawn); z-index: 3; }
+  .cal-wake span { position: absolute; left: 10px; top: -10px; background: var(--surface); padding: 0 6px; font-size: 12px; font-weight: 600; color: var(--k-dawn); }
+  .cal-wake.from-event { cursor: pointer; }
   .cal-lights span { position: absolute; left: 10px; top: -10px; background: var(--surface); padding: 0 6px; font-size: 12px; font-weight: 600; color: var(--k-lights); }
   .cal-block.cont { border-left-style: dashed; }
   .wk-ev.k-free, .wk-ev.k-winddown { background: transparent !important; border: 1px dashed var(--k-free-line) !important; }
@@ -981,7 +984,7 @@
       <button type="button" class="secondary-btn" id="restoreDismissedBtn" style="font-size:13px; color:var(--muted);">Restore Dismissed Calendar Tasks</button>
       <input type="file" id="importFileInput" accept="application/json" style="display:none;">
     </div>
-    <div class="app-version">Today app v5.13 · Dec 11, 2026</div>
+    <div class="app-version">Today app v5.14 · Dec 16, 2026</div>
   </section>
 </main>
 
@@ -1510,6 +1513,32 @@
       el.onclick = () => openEventSheet(ev);
       canvas.appendChild(el);
     });
+  }
+
+  // Wake up: 6:10 on days with a "Work" event, 6:45 otherwise. A "Wake up" event overrides it,
+  // and an early plan pulls it earlier (45 minutes before). Same rule as the widget.
+  const WAKE_WORK_MIN = 6 * 60 + 10, WAKE_OFF_MIN = 6 * 60 + 45;
+  function wakeMinFor(timed, isWakeEv, skip) {
+    const wakeEv = timed.find(isWakeEv);
+    if (wakeEv) return { min: wakeEv.sMin, ev: wakeEv };
+    const real = timed.filter(e => !e.isSeq && !isWakeEv(e) && !skip(e) && !e.contOf && e.sMin >= 3 * 60).sort((a, b) => a.sMin - b.sMin);
+    const work = real.some(e => /^work\b/i.test(String(e.title || "").trim()));
+    let min = work ? WAKE_WORK_MIN : WAKE_OFF_MIN;
+    if (real[0] && real[0].sMin - 45 < min) min = real[0].sMin - 45;
+    return { min, ev: null };
+  }
+  function drawWakeLine(canvas, timed, isWakeEv, isRoutineEv, isLightsEv) {
+    const w = wakeMinFor(timed, isWakeEv, e => isRoutineEv(e) || isLightsEv(e));
+    if (w.min > END_HOUR * 60) return;
+    const top = Math.max(0, ((w.min - START_HOUR * 60) / 60) * PX_PER_HOUR);
+    const el = document.createElement("div");
+    el.className = "cal-wake" + (w.ev ? " from-event" : "");
+    el.style.top = top + "px";
+    const hh = Math.floor(w.min / 60), mm = w.min % 60;
+    el.innerHTML = `<span>☀︎ Wake up · ${fmt12(String(hh).padStart(2, "0") + ":" + String(mm).padStart(2, "0"))}</span>`;
+    if (top < 12) el.querySelector("span").style.top = "2px";   // keep the label inside the top edge
+    if (w.ev) el.onclick = () => openEventSheet(w.ev);
+    canvas.appendChild(el);
   }
 
   function eventKind(e) {
@@ -3735,8 +3764,10 @@
     // Free time / wind down / lights out are drawn separately; only real plans share the lanes
     const isRoutineEv = ev => !ev.isSeq && ["free", "winddown"].includes(eventKind(ev));
     const isLightsEv = ev => !ev.isSeq && /^lights[\s-]?out\b/i.test(String(ev.title || "").trim());
-    const laidOut = layoutTimedEvents(timedEvents.filter(ev => !isRoutineEv(ev) && !isLightsEv(ev)));
+    const isWakeEv = ev => !ev.isSeq && /^wake[\s-]?up\b/i.test(String(ev.title || "").trim());
+    const laidOut = layoutTimedEvents(timedEvents.filter(ev => !isRoutineEv(ev) && !isLightsEv(ev) && !isWakeEv(ev)));
     drawEveningRoutine(canvas, timedEvents.filter(isRoutineEv), timedEvents.filter(isLightsEv));
+    drawWakeLine(canvas, timedEvents, isWakeEv, isRoutineEv, isLightsEv);
 
     const bufferedIntervals = timedEvents.map(ev => ({
       sMin: Math.max(START_HOUR * 60, ev.sMin - (ev._preBuf || 0)),
