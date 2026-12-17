@@ -984,7 +984,7 @@
       <button type="button" class="secondary-btn" id="restoreDismissedBtn" style="font-size:13px; color:var(--muted);">Restore Dismissed Calendar Tasks</button>
       <input type="file" id="importFileInput" accept="application/json" style="display:none;">
     </div>
-    <div class="app-version">Today app v5.14 · Dec 16, 2026</div>
+    <div class="app-version">Today app v5.15 · Dec 17, 2026</div>
   </section>
 </main>
 
@@ -4609,7 +4609,59 @@
     btn.onclick = () => switchTab(btn.dataset.tab);
   });
 
-  function switchSheetMode(mode) {
+  // Switching between Event and Task keeps what you've typed: title, date, calendar/category,
+  // length/size, repeat, reminder, and (event -> task) the location as a note.
+  let sheetMode = "event", carryNotes = "";
+  const sizeForMins = m => m <= 60 ? "S" : m <= 180 ? "M" : m <= 360 ? "L" : "XL";
+  function setChipOn(rowId, attr, val) {
+    document.querySelectorAll(`#${rowId} .qchip`).forEach(x => x.classList.toggle("on", x.dataset[attr] === String(val)));
+  }
+  function carryEventToTask() {
+    const title = $("evTitle").value.trim();
+    if (!title) return;
+    $("tkTitle").value = title;
+    const date = $("evDate").value || "";
+    $("tkDue").value = date;
+    const off = date ? Math.round((parseDateStr(date) - parseDateStr(todayStr)) / 86400000) : "";
+    setChipOn("tkDateChips", "offset", [0, 1, 3].includes(off) ? off : (date ? "__none__" : ""));
+    tkCatTouched = false;
+    $("tkCat").value = inferTaskCategory(title, $("evCal").value);
+    if (!editingAllDay && $("evStart").value && $("evEnd").value) {
+      const mins = toEndMins($("evEnd").value) - toMins($("evStart").value);
+      if (mins > 0) { selectedTkSize = sizeForMins(mins); setChipOn("tkSizeChips", "sz", selectedTkSize); }
+    }
+    selectedTkRepeat = ["DAILY", "WEEKLY"].includes(selectedEvRepeat) ? selectedEvRepeat : "none";
+    setChipOn("tkRepeatChips", "tkrep", selectedTkRepeat);
+    const alertMins = Number(selectedEvAlert);
+    $("tkRemind").value = (!editingAllDay && date && $("evStart").value && /^\d+$/.test(String(selectedEvAlert)))
+      ? toLocalInput(new Date(formStartDate().getTime() - alertMins * 60000)) : "";
+    const loc = $("evLocation").value.trim();
+    carryNotes = loc ? `@ ${loc}` : "";
+  }
+  function carryTaskToEvent() {
+    const title = $("tkTitle").value.trim();
+    if (!title) return;
+    $("evTitle").value = title;
+    if ($("tkDue").value) $("evDate").value = $("tkDue").value;
+    if ($("tkCat").value === "school") $("evCal").value = "school";
+    if (!editingAllDay && $("evStart").value) {
+      const mins = Math.round((SIZE_HRS[selectedTkSize] || 1) * 60);
+      $("evEnd").value = fromMins(Math.min(toMins($("evStart").value) + mins, 23 * 60 + 59));
+      syncDurationChipsWithTimes();
+    }
+    if (["DAILY", "WEEKLY"].includes(selectedTkRepeat)) {
+      selectedEvRepeat = selectedTkRepeat;
+      $("evRepeatSel").value = selectedEvRepeat;
+      setChipOn("evRepeatChips", "rep", selectedEvRepeat);
+    }
+    if (!tagTouched) { selectedEvTag = isSocialTitle(title) ? "social" : "none"; setTagChips(true); }
+  }
+  function switchSheetMode(mode, carry = true) {
+    if (!carry) carryNotes = "";
+    if (carry && mode !== sheetMode) {
+      if (mode === "task") carryEventToTask(); else carryTaskToEvent();
+    }
+    sheetMode = mode;
     document.querySelectorAll("#sheetModeTabs button").forEach(b => b.classList.toggle("on", b.dataset.mode === mode));
     $("formEvent").style.display = mode === "event" ? "block" : "none";
     $("formTask").style.display = mode === "task" ? "block" : "none";
@@ -5019,7 +5071,7 @@
     $("qaPreview").innerHTML = quickAddPreview(parseQuickAdd($("qaInput").value));
     editingEventId = ev ? ev.id : null;
     editingAllDay = ev ? Boolean(ev.allDay) : forceAllDay;
-    switchSheetMode("event");
+    switchSheetMode("event", false);
     updateAllDayFormUi();
     $("evTitle").value = ev ? ev.title : prefillTitle;
     $("evDate").value = ev ? ev.date : state.selectedDate;
@@ -5289,6 +5341,7 @@
     const title = $("tkTitle").value.trim();
     if (!title) return;
     const t = createTaskLocal({ title, due: $("tkDue").value || "", size: selectedTkSize, category: $("tkCat").value, repeat: selectedTkRepeat });
+    if (carryNotes) { t.notes = [carryNotes, t.notes].filter(Boolean).join("\n\n"); carryNotes = ""; saveState(); }
     if ($("tkRemind").value) {
       if (reminderInPast($("tkRemind").value)) toast("Reminder skipped - that time has already passed");
       else setTaskReminder(t, $("tkRemind").value);
