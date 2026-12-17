@@ -984,7 +984,7 @@
       <button type="button" class="secondary-btn" id="restoreDismissedBtn" style="font-size:13px; color:var(--muted);">Restore Dismissed Calendar Tasks</button>
       <input type="file" id="importFileInput" accept="application/json" style="display:none;">
     </div>
-    <div class="app-version">Today app v5.15 · Dec 17, 2026</div>
+    <div class="app-version">Today app v5.17 · Dec 17, 2026</div>
   </section>
 </main>
 
@@ -1353,7 +1353,8 @@
     eventCommuteOverrides: {},
     tasks: [],
     completedAutoIds: [],
-    dismissedAutoIds: []
+    dismissedAutoIds: [],
+    autoDueOverrides: {}
   };
 
   let state = loadState();
@@ -1770,7 +1771,7 @@
           out.push({ opId: op.opId, type: op.type, listId: state.defaultTaskListId || "@default", resource });
         } else if (op.type === "task.patch") {
           if (!t.gtaskId) return;
-          out.push({ opId: op.opId, type: op.type, listId: t.gtaskListId || state.defaultTaskListId || "@default", taskId: t.gtaskId, resource: { status: t.done ? "completed" : "needsAction" } });
+          out.push({ opId: op.opId, type: op.type, listId: t.gtaskListId || state.defaultTaskListId || "@default", taskId: t.gtaskId, resource: { status: t.done ? "completed" : "needsAction", due: t.due ? `${t.due}T00:00:00.000Z` : null } });
         }
       }
     });
@@ -1839,6 +1840,7 @@
         const merged = Object.assign({}, defaultState, parsed);
         if (!Array.isArray(merged.completedAutoIds)) merged.completedAutoIds = [];
         if (!Array.isArray(merged.dismissedAutoIds)) merged.dismissedAutoIds = [];
+        if (!merged.autoDueOverrides || typeof merged.autoDueOverrides !== "object") merged.autoDueOverrides = {};
         if (!Array.isArray(merged.calendarsMeta)) merged.calendarsMeta = [];
         if (!merged.eventCommuteOverrides) merged.eventCommuteOverrides = {};
         if (typeof merged.includeGym !== "boolean") merged.includeGym = true;
@@ -1877,7 +1879,8 @@
     "presets", "activePreset", "includeGym", "rampLog", "rules", "defaultReminder", "theme",
     "autoRampSwitch", "syncSeqToGcal", "schoolCalendarId", "workCalendarId", "eventCommuteOverrides",
     "completedAutoIds", "dismissedAutoIds", "tasks", "lastActiveDate", "lastRampAutoDate",
-    "rampAutoPreset", "rampAutoReason", "convertedEventIds", "doneLog", "lastReviewWeek", "rampEnds", "deletedTasks"
+    "rampAutoPreset", "rampAutoReason", "convertedEventIds", "doneLog", "lastReviewWeek", "rampEnds", "deletedTasks",
+    "autoDueOverrides"
   ];
   function cloudSnapshot() {
     const o = {};
@@ -1926,6 +1929,10 @@
       rampLog: mergeRampLog(state.rampLog, d.rampLog)
     };
     keepRamp.rampEnds = mergeRampEnds(state.rampEnds, d.rampEnds, keepRamp.presets, todayStr);
+    // dates you moved on automatic tasks: newest change per task wins
+    const ovr = Object.assign({}, d.autoDueOverrides || {});
+    Object.entries(state.autoDueOverrides || {}).forEach(([k, v]) => { if (!ovr[k] || (v.at || 0) > (ovr[k].at || 0)) ovr[k] = v; });
+    keepRamp.autoDueOverrides = ovr;
     CLOUD_FIELDS.forEach(k => { if (d[k] !== undefined && k !== "tasks" && k !== "deletedTasks") state[k] = d[k]; });
     Object.assign(state, keepDone, keepRamp);
     const deleted = Object.assign({}, state.deletedTasks || {}, d.deletedTasks || {});
@@ -2553,7 +2560,14 @@
 
     const existingById = new Map((state.tasks || []).map(t => [t.id, t]));
     const manualTasks = (state.tasks || []).filter(t => !t.isAuto);
+    const overrides = state.autoDueOverrides || {};
     const hydratedAuto = dedupedAuto.map(t => {
+      t.srcDue = t.due || "";
+      const ov = overrides[t.id];
+      if (ov) {
+        if (ov.from === t.srcDue) t.due = ov.due;    // your moved date
+        else delete overrides[t.id];                 // the deadline itself changed: follow it
+      }
       const prev = existingById.get(t.id);
       return prev ? Object.assign({}, t, {
         doneToday: Boolean(prev.doneToday),
@@ -4204,7 +4218,17 @@
     const dueInp = document.createElement("input");
     dueInp.type = "date";
     dueInp.value = t.due || "";
-    dueInp.onchange = () => { t.due = dueInp.value; saveState(); renderAll(); };
+    dueInp.onchange = () => {
+      // Automatic tasks are rebuilt from your calendar on every sync, so remember the new date
+      // (it holds until the original deadline itself changes)
+      if (t.isAuto) {
+        state.autoDueOverrides = state.autoDueOverrides || {};
+        state.autoDueOverrides[t.id] = { due: dueInp.value, from: t.srcDue !== undefined ? t.srcDue : (t.due || ""), at: Date.now() };
+      }
+      t.due = dueInp.value;
+      if (t.gtaskId) { queueTaskStatus(t); setTimeout(() => { if (pendingCount()) syncNow(true); }, 1500); } // move it in Google Tasks too
+      saveState(); renderAll();
+    };
 
     const catSel = document.createElement("select");
     Object.entries(CAT_LABEL).forEach(([k, v]) => {
