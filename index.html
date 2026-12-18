@@ -974,8 +974,6 @@
       <textarea class="rule-box" data-rule="commute" rows="6"></textarea>
       <label class="rule-lbl">Due a day early <span>word + word = days earlier (all words must appear)</span></label>
       <textarea class="rule-box" data-rule="dueEarly" rows="2"></textarea>
-      <label class="rule-lbl">Prep tasks <span>meeting keyword = task title, created before the next one</span></label>
-      <textarea class="rule-box" data-rule="prepTasks" rows="2"></textarea>
       <label class="rule-lbl">School calendars <span>Calendar-name keywords</span></label>
       <input type="text" class="rule-box" data-rule="schoolCals">
       <label class="rule-lbl">All-day events that become tasks <span>Keywords</span></label>
@@ -999,7 +997,7 @@
       <button type="button" class="secondary-btn" id="restoreDismissedBtn" style="font-size:13px; color:var(--muted);">Restore Dismissed Calendar Tasks</button>
       <input type="file" id="importFileInput" accept="application/json" style="display:none;">
     </div>
-    <div class="app-version">Today app v5.22 · Dec 18, 2026</div>
+    <div class="app-version">Today app v5.23 · Dec 18, 2026</div>
   </section>
 </main>
 
@@ -1430,7 +1428,7 @@
     places: "Home = 213 Preston Rd, TX 75065 | home\nGym = Shiloh Gym | gym, workout\nUTD +10 tolls = University of Texas at Dallas, Richardson | utd, ut dallas, campus, class, lecture, konyar\nChurch = Bethany Presbyterian Church | church, worship\nWork +5 = 1100 Commerce St, Dallas | work, shift\nLifegroup +5 = 301 W Las Colinas Blvd, Irving, TX 75039 | lifegroup, life group",
     commute: "0 = home, bunk, virtual, zoom, online\n40 = campus, utd, ut dallas, work, shift, konyar, class\n25 = church, leader, lifegroup, dinner, coffee, boba, pickleball, padel",
     dueEarly: "sysm 6305 + reading = 1\nsysm 6305 + quiz = 1",
-    prepTasks: "meeting with konyar = Konyar research prep",
+    prepTasks: "",
     schoolCals: "fall, school, utd, class",
     deadlineWords: "due, quiz, exam, project, reading, hw, homework, medicine, 401k, rollover, prepare",
     ignoreWords: "",
@@ -2537,36 +2535,6 @@
       });
     }
 
-    // Prep tasks before recurring meetings (Settings → Rules → Prep tasks)
-    parseRuleLines(rules().prepTasks).forEach(({ left, right }) => {
-      if (!left || !right) return;
-      const nextEv = allMappedEvents
-        .filter(e => hasWord(e.title, left) && e.date >= todayStr)
-        .sort((a, b) => a.date.localeCompare(b.date))[0];
-      if (!nextEv) return;
-      const label = parseDateStr(nextEv.date).toLocaleDateString(undefined, { month: "numeric", day: "numeric" });
-      const slug = right.toLowerCase().replace(/[^a-z0-9]+/g, "_");
-      const autoId = `auto_prep_${slug}_${nextEv.date}`;
-      if (state.dismissedAutoIds.includes(autoId)) return;
-      if (autoTasks.some(t => t.title.toLowerCase().includes(right.toLowerCase()))) return;
-      const isDone = state.completedAutoIds.includes(autoId);
-      autoTasks.push({
-        id: autoId,
-        isAuto: true,
-        title: `${right} (${label})`,
-        due: nextEv.date,
-        size: "L",
-        category: "school",
-        notes: `Auto prep for "${nextEv.title}" on ${nextEv.date}${nextEv.allDay ? "" : " at " + fmt12(nextEv.start)}`,
-        done: isDone,
-        doneToday: false,
-        doneAt: isDone ? new Date().toISOString() : "",
-        created: new Date().toISOString(),
-        timerStart: null,
-        totalMs: 0
-      });
-    });
-
     function taskSignature(title) {
       const lower = title.toLowerCase();
       const courseMatch = lower.match(/\b([a-z]{4}\s*\d{4})\b/);
@@ -2670,6 +2638,7 @@
       ? (state.tasks || []).filter(t => t.isAuto && !hydratedAuto.some(h => h.id === t.id) && (!t.due || t.due >= range.to))
       : [];
     state.tasks = [...manualTasks, ...hydratedAuto, ...keptAuto];
+    migratePrepRules();
     refreshLinkedTasks();
   }
 
@@ -4252,6 +4221,25 @@
       }
     });
     return changed;
+  }
+  // The old "Prep tasks" rules (meeting keyword = task title) become regular tasks linked to that
+  // meeting. Same id on every device, so two devices migrating at once still make just one task.
+  function migratePrepRules() {
+    const lines = parseRuleLines(rules().prepTasks);
+    if (!lines.length) return;
+    const keep = [];
+    lines.forEach(({ left, right }) => {
+      if (!left || !right) return;
+      const ev = (state.events || []).filter(e => !e.isSeq && !e.contOf && hasWord(e.title, left))
+        .sort((a, b) => (a.date >= todayStr) === (b.date >= todayStr) ? a.date.localeCompare(b.date) : (a.date >= todayStr ? -1 : 1))[0];
+      if (!ev) { keep.push(`${left} = ${right}`); return; }      // meeting not loaded yet: try again next sync
+      const id = "t_link_" + right.toLowerCase().replace(/[^a-z0-9]+/g, "_");
+      if ((state.deletedTasks || {})[id] || state.tasks.some(t => t.id === id)) return;
+      state.tasks.push({ id, title: right, due: "", size: "L", category: inferTaskCategory(right, ""), repeat: "none",
+        notes: "", done: false, doneToday: false, doneAt: "", created: new Date().toISOString(), timerStart: null, totalMs: 0,
+        link: { title: ev.title.trim(), lead: 0 } });
+    });
+    state.rules = Object.assign({}, state.rules || {}, { prepTasks: keep.join("\n") });
   }
   function daysBetweenStr(a, b) { return Math.round((parseDateStr(b) - parseDateStr(a)) / 864e5); }
   function setTaskLink(t, title, lead) {
