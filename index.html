@@ -984,7 +984,7 @@
       <button type="button" class="secondary-btn" id="restoreDismissedBtn" style="font-size:13px; color:var(--muted);">Restore Dismissed Calendar Tasks</button>
       <input type="file" id="importFileInput" accept="application/json" style="display:none;">
     </div>
-    <div class="app-version">Today app v5.18 · Dec 18, 2026</div>
+    <div class="app-version">Today app v5.19 · Dec 18, 2026</div>
   </section>
 </main>
 
@@ -1819,7 +1819,8 @@
           failures.push(t.title);
         }
       }
-      // transient errors: leave in outbox, retry next sync
+      // transient errors: leave in outbox, retry next sync (but remember why, so it can be explained)
+      else state.lastRejection = { type: op.type, title: (ev && ev.title) || (t && t.title) || "", error: "still retrying - " + String(r.error || "").slice(0, 280), at: new Date().toISOString() };
     });
     return failures;
   }
