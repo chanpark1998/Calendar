@@ -984,7 +984,7 @@
       <button type="button" class="secondary-btn" id="restoreDismissedBtn" style="font-size:13px; color:var(--muted);">Restore Dismissed Calendar Tasks</button>
       <input type="file" id="importFileInput" accept="application/json" style="display:none;">
     </div>
-    <div class="app-version">Today app v5.17 · Dec 17, 2026</div>
+    <div class="app-version">Today app v5.18 · Dec 18, 2026</div>
   </section>
 </main>
 
@@ -1806,6 +1806,8 @@
         }
       } else if (r.permanent) {
         state.outbox = state.outbox.filter(o => o.opId !== r.opId);
+        // keep Google's own reason, so a rejection can be explained
+        state.lastRejection = { type: op.type, title: (ev && ev.title) || (t && t.title) || "", error: String(r.error || "").slice(0, 300), at: new Date().toISOString() };
         if (op.type === "event.insert" && ev) {
           ev.syncState = "failed";
           ev.syncError = r.error || "Rejected by Google";
@@ -2227,7 +2229,10 @@
     applyAutoRampIfNeeded(false);
     saveState();
     renderAll();
-    if (failures.length) toast(`Google rejected "${failures[0]}" - tap it to fix`);
+    if (failures.length) {
+      const why = state.lastRejection && state.lastRejection.error ? `: ${state.lastRejection.error.slice(0, 120)}` : "";
+      toast(`Google rejected "${failures[0]}"${why}`);
+    }
     else if (!silent) toast("Synced with Google");
     setTimeout(refreshDriveTimes, 300);
     if (!syncedSinceOpen) { syncedSinceOpen = true; postStatusSoon(); }
@@ -4525,6 +4530,11 @@
     statusPill.classList.toggle("warn", warn);
     $("settingsLastSync").textContent = state.lastSyncAt || "Not yet synced";
     $("settingsPending").textContent = String(pendingCount());
+    const rj = state.lastRejection;
+    $("settingsPending").title = rj ? `Last rejected: "${rj.title}" (${rj.type}) - ${rj.error}` : "";
+    let rjEl = $("settingsLastRejection");
+    if (!rjEl) { rjEl = document.createElement("div"); rjEl.id = "settingsLastRejection"; rjEl.className = "muted"; rjEl.style.cssText = "font-size:12px;margin-top:6px;word-break:break-word"; $("settingsPending").closest("div").after(rjEl); }
+    rjEl.textContent = rj ? `Last change Google rejected: "${rj.title}" - ${rj.error || "no reason given"} (${new Date(rj.at).toLocaleString()})` : "";
     $("settingsCalCount").textContent = `${(state.calendarsMeta || []).length} calendars`;
     fillCalSelect($("schoolCalSelect"), state.schoolCalendarId);
     fillCalSelect($("workCalSelect"), state.workCalendarId);
