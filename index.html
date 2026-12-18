@@ -558,6 +558,13 @@
   }
   .task-drawer textarea { min-height: 50px; margin-bottom: 0; }
   .drawer-controls { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 8px; }
+  .link-lbl { font-size: 12px; color: var(--muted); }
+  .ev-prep { margin: 6px 0 10px; font-size: 13px; }
+  .ev-prep-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .ev-prep-top > span:first-child { color: var(--muted); }
+  .ev-prep-chip { display: inline-block; border-radius: 999px; padding: 4px 10px; font-size: 12px; background: var(--chip); color: var(--ink); margin: 2px 0 2px 4px; }
+  .ev-prep-chip button { border: none; background: none; color: var(--muted); cursor: pointer; padding: 0 0 0 6px; font-size: 12px; }
+  #evPrepAdd { margin-top: 6px; width: 100%; font-size: 14px; padding: 7px 9px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); }
   .drawer-controls input[type=date], .drawer-controls select {
     font-size: 14px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 9px;
     background: var(--surface); color: var(--ink); width: auto; margin-bottom: 0;
@@ -706,6 +713,14 @@
   .seq-ramp-name { font-size: 11px; color: var(--muted); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
   .seq-card .step-title { font-size: 15px; }
   .seq-ctrl-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
+  .seq-days { margin: 2px 0 10px; }
+  .seq-days-lbl { font-size: 11px; color: var(--muted); margin-bottom: 5px; }
+  .seq-days button { width: 34px; height: 30px; border-radius: 8px; font-size: 12px; margin-right: 4px; cursor: pointer;
+    background: var(--sage-soft); color: var(--ink); border: 1px solid var(--sage); }
+  .seq-days button.off { background: transparent; color: var(--muted); border: 1px dashed var(--line); }
+  .seq-days-note { font-size: 11px; color: var(--muted); margin-top: 6px; }
+  .seq-off-line { display: flex; justify-content: space-between; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; padding: 4px 0; }
+  .seq-off-line button { border-radius: 999px; padding: 4px 10px; font-size: 12px; background: var(--chip); color: var(--ink); border: none; cursor: pointer; }
   .cal-block.pending { border-style: dashed; opacity: 0.8; }
   .cal-block.failed { border-left-color: var(--urgent); background: var(--urgent-soft); }
   .sync-badge { font-size: 10px; font-weight: 700; color: var(--amber); }
@@ -984,7 +999,7 @@
       <button type="button" class="secondary-btn" id="restoreDismissedBtn" style="font-size:13px; color:var(--muted);">Restore Dismissed Calendar Tasks</button>
       <input type="file" id="importFileInput" accept="application/json" style="display:none;">
     </div>
-    <div class="app-version">Today app v5.20 · Dec 18, 2026</div>
+    <div class="app-version">Today app v5.22 · Dec 18, 2026</div>
   </section>
 </main>
 
@@ -992,6 +1007,7 @@
 <template id="dayScheduleTpl">
   <div id="reviewMount"></div>
   <div class="seq-card" id="seqCardBox">
+    <div class="seq-off-line" id="seqOffLine" style="display:none;"><span id="seqOffWhy"></span><button type="button" id="seqOffAnyway">Do it anyway</button></div>
     <div class="seq-active-row">
       <div class="seq-now">
         <div class="seq-mini-top">
@@ -1025,6 +1041,11 @@
       <div class="seq-ctrl-row">
         <button type="button" class="gym-toggle-pill on" id="seqGymToggleBtn" title="Toggle Gym step in active ramp">Gym: On</button>
         <label class="seq-launch">Launch <input type="time" id="seqLaunchTime" value="08:30"></label>
+      </div>
+      <div class="seq-days" id="seqDays">
+        <div class="seq-days-lbl">Days</div>
+        <span id="seqDayChips"></span>
+        <div class="seq-days-note">Off days: no routine on the schedule and nothing to skip. For off dates, add a rule like Off = 2026-12-24..2026-12-30</div>
       </div>
       <div id="seqFullList"></div>
       <div class="add-step-row">
@@ -1173,6 +1194,10 @@
         </div>
         <label class="switch-row"><input type="checkbox" id="evSocialChk"> Social event <span id="evTagHint" class="hint"></span></label>
       </details>
+      <div class="ev-prep" id="evPrepRow" style="display:none;">
+        <div class="ev-prep-top"><span>Prep task</span><span id="evPrepList"></span></div>
+        <select id="evPrepAdd"></select>
+      </div>
       <div class="sheet-tabs scope-tabs" id="evScopeRow" style="display:none;">
         <button type="button" data-scope="one" class="on">Only this event</button>
         <button type="button" data-scope="following">This &amp; all after</button>
@@ -1542,6 +1567,43 @@
     canvas.appendChild(el);
   }
 
+  // Event sheet: tasks linked to this repeating event, and a picker to link another
+  function renderEventPrep(ev) {
+    const row = $("evPrepRow");
+    if (!ev) { row.style.display = "none"; return; }
+    row.style.display = "block";
+    const list = $("evPrepList");
+    list.replaceChildren();
+    const linked = (state.tasks || []).filter(t => t.link && sameTitle(t.link.title, ev.title));
+    if (!linked.length) {
+      const none = document.createElement("span");
+      none.className = "link-lbl"; none.textContent = "None";
+      list.appendChild(none);
+    }
+    linked.forEach(t => {
+      const chip = document.createElement("span");
+      chip.className = "ev-prep-chip";
+      chip.textContent = `${t.done ? "☑" : "☐"} ${t.title} · ${t.link.lead ? "day before" : "day of"}`;
+      const x = document.createElement("button");
+      x.type = "button"; x.textContent = "✕"; x.title = "Unlink";
+      x.onclick = () => { setTaskLink(t, ""); saveState(); renderAll(); renderEventPrep(ev); };
+      chip.appendChild(x);
+      list.appendChild(chip);
+    });
+    const add = $("evPrepAdd");
+    add.replaceChildren();
+    const first = document.createElement("option");
+    first.value = ""; first.textContent = "+ Link a task";
+    add.appendChild(first);
+    (state.tasks || []).filter(t => !t.done && !t.isAuto && !(t.link && sameTitle(t.link.title, ev.title)))
+      .sort((a, b) => a.title.localeCompare(b.title))
+      .forEach(t => { const o = document.createElement("option"); o.value = t.id; o.textContent = t.title; add.appendChild(o); });
+    add.onchange = () => {
+      const t = state.tasks.find(x => x.id === add.value);
+      if (t) { setTaskLink(t, ev.title, false); saveState(); renderAll(); renderEventPrep(ev); toast(`"${t.title}" now follows ${ev.title}`); }
+    };
+  }
+
   function eventKind(e) {
     if (!e || e.isSeq) return "";
     const tt = String(e.title || "").trim().toLowerCase();
@@ -1618,6 +1680,26 @@
     }
     const fallback = state.presets.break ? "break" : Object.keys(state.presets)[0];
     return { preset: fallback, gym: defaultGym, reason: "default" };
+  }
+
+  // Days with no routine: weekdays turned off in routine settings, or an "Off = ..." rule
+  // (dates like 2026-12-24..2026-12-30, or keywords for that day's events). "Do it anyway" overrides for today.
+  const DAY_NAMES = ["Sundays", "Mondays", "Tuesdays", "Wednesdays", "Thursdays", "Fridays", "Saturdays"];
+  function routineOffReason(ds) {
+    if (state.routineForceDate === ds) return "";
+    const dow = parseDateStr(ds).getDay();
+    if ((state.routineOffDays || []).includes(dow)) return `${DAY_NAMES[dow]} are off`;
+    const dayEvs = visibleEvents().filter(e => e.date === ds);
+    for (const { left, right } of parseRuleLines(rules().rampTriggers)) {
+      if (!/^(off|none|no routine)$/i.test(String(left || "").trim())) continue;
+      const body = String(right || "").trim();
+      const range = body.match(/^(\d{4}-\d{2}-\d{2})\s*\.\.\s*(\d{4}-\d{2}-\d{2})$/);
+      if (range) { if (ds >= range[1] && ds <= range[2]) return "off dates"; continue; }
+      if (/^\d{4}-\d{2}-\d{2}$/.test(body)) { if (ds === body) return "off date"; continue; }
+      const hit = dayEvs.find(e => splitList(body).some(w => hasWord(e.title, w)));
+      if (hit) return `off for “${hit.title}”`;
+    }
+    return "";
   }
 
   function applyAutoRampIfNeeded(force = false) {
@@ -1883,7 +1965,7 @@
     "autoRampSwitch", "syncSeqToGcal", "schoolCalendarId", "workCalendarId", "eventCommuteOverrides",
     "completedAutoIds", "dismissedAutoIds", "tasks", "lastActiveDate", "lastRampAutoDate",
     "rampAutoPreset", "rampAutoReason", "convertedEventIds", "doneLog", "lastReviewWeek", "rampEnds", "deletedTasks",
-    "autoDueOverrides"
+    "autoDueOverrides", "routineOffDays"
   ];
   function cloudSnapshot() {
     const o = {};
@@ -2083,6 +2165,7 @@
         }
       });
       applyAutoRampIfNeeded(true);
+      refreshLinkedTasks();
       state.lastActiveDate = current;
       state.selectedDate = current;
       // The new-day reset counts as happening at midnight, not now: if you already started or
@@ -2587,6 +2670,7 @@
       ? (state.tasks || []).filter(t => t.isAuto && !hydratedAuto.some(h => h.id === t.id) && (!t.due || t.due >= range.to))
       : [];
     state.tasks = [...manualTasks, ...hydratedAuto, ...keptAuto];
+    refreshLinkedTasks();
   }
 
   function mapReminders(r) {
@@ -2927,7 +3011,7 @@
     }));
     if (state.syncSeqToGcal && targetDate === todayStr) {
       const rb = routineBlock();
-      (rb.segs || [rb]).forEach(sg => blocked.push({ s: sg.sMin, e: sg.eMin }));
+      if (rb) (rb.segs || [rb]).forEach(sg => blocked.push({ s: sg.sMin, e: sg.eMin }));
     }
     blocked.sort((a, b) => a.s - b.s);
 
@@ -3144,6 +3228,7 @@
   function routineBlock() {
     const key = state.activePreset;
     const preset = currentPreset();
+    if (!startedToday(preset) && routineOffReason(todayStr)) return null;
     const steps = effectiveStepsForPreset(preset);
     const remaining = steps.filter(st => !st.done);
     const remainingEst = remaining.reduce((a, st) => a + estStepMins(key, st), 0);
@@ -3154,6 +3239,8 @@
       const sMin = toLocalMins(Date.parse(preset.startedAt));
       const lastMins = toLocalMins(lastMarkMs(preset));
       const ended = remaining.length > 0 && endedToday(preset);
+      // Skipped without doing any of it: nothing to show on the timeline
+      if (ended && remaining.length === steps.length && !todaysPauses(preset).length) return null;
       const finished = remaining.length === 0 || ended;
       const endMins = ended ? toLocalMins(Date.parse(preset.endedAt)) : lastMins;
       let eMin = finished ? endMins : Math.max(lastMins + remainingEst, nowMins + 1);
@@ -3663,6 +3750,34 @@
         saveState();
         renderAll();
       };
+      // Days the routine runs
+      const chipsEl = containerEl.querySelector("#seqDayChips");
+      ["S", "M", "T", "W", "T", "F", "S"].forEach((lbl, dow) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.textContent = lbl;
+        const off = (state.routineOffDays || []).includes(dow);
+        b.classList.toggle("off", off);
+        b.title = `${DAY_NAMES[dow]}: ${off ? "off" : "on"}`;
+        b.onclick = () => {
+          const set = new Set(state.routineOffDays || []);
+          set.has(dow) ? set.delete(dow) : set.add(dow);
+          state.routineOffDays = [...set].sort();
+          saveState(); renderAll(); postStatusNow();
+        };
+        chipsEl.appendChild(b);
+      });
+      // Off today: one quiet line instead of the routine
+      const offWhy = !startedToday(preset) ? routineOffReason(todayStr) : "";
+      containerEl.querySelector("#seqOffLine").style.display = offWhy ? "flex" : "none";
+      if (offWhy) {
+        containerEl.querySelector("#seqOffWhy").textContent = `No routine today · ${offWhy}`;
+        containerEl.querySelector(".seq-active-row").style.display = "none";
+        containerEl.querySelector(".seq-foot-actions").style.display = "none";
+        containerEl.querySelector("#seqEndPanel").style.display = "none";
+        const pb = containerEl.querySelector("#seqProgressBadge"); if (pb) pb.style.display = "none";
+        containerEl.querySelector("#seqOffAnyway").onclick = () => { state.routineForceDate = todayStr; saveState(); renderAll(); postStatusNow(); };
+      }
     }
 
     const relevantTasks = state.tasks.filter(t => {
@@ -3741,7 +3856,7 @@
 
     if (state.syncSeqToGcal && targetDate === todayStr) {
       const rb = routineBlock();
-      (rb.segs || [rb]).forEach((sg, i) => rawTimed.push({
+      if (rb) (rb.segs || [rb]).forEach((sg, i) => rawTimed.push({
         id: i ? "seq_anchor_" + i : "seq_anchor",
         title: sg.title,
         start: fromMins(sg.sMin),
@@ -4098,8 +4213,56 @@
     }
   }
 
+  // ---------- Tasks linked to a repeating event (by its name) ----------
+  // A linked task is due on the next one (or the day before). If that week's event is moved or
+  // deleted, the task moves or skips with it. Once done, the next one shows up 3 days before.
+  const LINK_SHOW_DAYS = 3;
+  const sameTitle = (a, b) => String(a || "").trim().toLowerCase() === String(b || "").trim().toLowerCase();
+  function linkOccurrences(title) {
+    return [...new Set((state.events || [])
+      .filter(e => !e.isSeq && !e.contOf && e.date >= todayStr && sameTitle(e.title, title))
+      .map(e => e.date))].sort();
+  }
+  function linkDue(t, occDate) { return t.link && t.link.lead ? addDaysStr(occDate, -1) : occDate; }
+  function linkOccOf(t) { return t.due ? (t.link && t.link.lead ? addDaysStr(t.due, 1) : t.due) : ""; }
+  function repeatingEventTitles() {
+    const horizon = addDaysStr(todayStr, 60), seen = new Map();
+    (state.events || []).forEach(e => {
+      if (e.isSeq || e.contOf || !e.seriesId || e.date < todayStr || e.date > horizon) return;
+      const k = String(e.title || "").trim().toLowerCase();
+      if (k && !seen.has(k)) seen.set(k, e.title.trim());
+    });
+    return [...seen.values()].sort((a, b) => a.localeCompare(b));
+  }
+  function refreshLinkedTasks() {
+    let changed = false;
+    (state.tasks || []).forEach(t => {
+      if (!t.link || !t.link.title) return;
+      const occs = linkOccurrences(t.link.title);
+      if (t.done) {
+        const next = occs.find(d => !t.linkDoneFor || d > t.linkDoneFor);
+        if (next && daysBetweenStr(todayStr, linkDue(t, next)) <= LINK_SHOW_DAYS) {
+          t.done = false; t.doneAt = ""; t.doneToday = false; t.totalMs = 0; t.timerStart = null;
+          t.due = linkDue(t, next); changed = true;
+          if (t.gtaskId) queueTaskStatus(t);
+        }
+      } else if (occs.length) {
+        const due = linkDue(t, occs[0]);
+        if (t.due !== due) { t.due = due; changed = true; if (t.gtaskId) queueTaskStatus(t); }
+      }
+    });
+    return changed;
+  }
+  function daysBetweenStr(a, b) { return Math.round((parseDateStr(b) - parseDateStr(a)) / 864e5); }
+  function setTaskLink(t, title, lead) {
+    if (!title) { delete t.link; delete t.linkDoneFor; }
+    else { t.link = { title, lead: lead ? 1 : 0 }; t.repeat = "none"; }
+    refreshLinkedTasks();
+  }
+
   async function toggleTaskDone(t) {
     t.done = !t.done;
+    if (t.link) t.linkDoneFor = t.done ? (linkOccOf(t) || todayStr) : "";
     if (t.done) {
       state.doneLog = (state.doneLog || []).concat([{ date: todayStr, title: t.title, due: t.due || "" }]).slice(-300);
     }
@@ -4278,7 +4441,41 @@
       if ((t.repeat || "none") === k) opt.selected = true;
       repSel.appendChild(opt);
     });
-    repSel.onchange = () => { t.repeat = repSel.value; saveState(); renderAll(); };
+    repSel.onchange = () => { t.repeat = repSel.value; if (t.repeat !== "none" && t.link) setTaskLink(t, ""); saveState(); renderAll(); };
+    if (t.link) repSel.disabled = true;   // a linked task repeats with its event
+
+    // Link to a repeating event
+    const linkRow = document.createElement("div");
+    linkRow.className = "drawer-controls";
+    const linkLbl = document.createElement("span");
+    linkLbl.className = "link-lbl";
+    linkLbl.textContent = "Linked to";
+    const linkSel = document.createElement("select");
+    const titles = repeatingEventTitles();
+    if (t.link && !titles.some(x => sameTitle(x, t.link.title))) titles.unshift(t.link.title);
+    [["", "Not linked"], ...titles.map(x => [x, "↻ " + x])].forEach(([k, v]) => {
+      const opt = document.createElement("option");
+      opt.value = k; opt.textContent = v;
+      if ((t.link ? t.link.title : "") === k) opt.selected = true;
+      linkSel.appendChild(opt);
+    });
+    linkSel.onchange = () => { setTaskLink(t, linkSel.value, t.link && t.link.lead); saveState(); renderAll(); };
+    linkRow.append(linkLbl, linkSel);
+    if (t.link) {
+      const leadSel = document.createElement("select");
+      [["0", "Due day of"], ["1", "Due day before"]].forEach(([k, v]) => {
+        const opt = document.createElement("option");
+        opt.value = k; opt.textContent = v;
+        if (String(t.link.lead || 0) === k) opt.selected = true;
+        leadSel.appendChild(opt);
+      });
+      leadSel.onchange = () => { setTaskLink(t, t.link.title, leadSel.value === "1"); saveState(); renderAll(); };
+      const nextLbl = document.createElement("span");
+      nextLbl.className = "link-lbl";
+      const occs = linkOccurrences(t.link.title);
+      nextLbl.textContent = occs.length ? `Next: ${parseDateStr(occs[0]).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })}` : "No upcoming one found";
+      linkRow.append(leadSel, nextLbl);
+    }
 
     if (t.totalMs > 0 || t.timerStart) {
       const resetTmBtn = document.createElement("button");
@@ -4368,7 +4565,7 @@
 
     ctrls.append(dueInp, catSel, seg, pinBtn);
     ctrlsRow2.append(repSel, delBtn);
-    drawer.append(titleInp, notes, ctrls, ctrlsRow2);
+    drawer.append(titleInp, notes, ctrls, ctrlsRow2, linkRow);
     if (!t.done && remRow.parentNode === drawer) drawer.appendChild(remRow); // keep reminder row last
     row.appendChild(drawer);
     return row;
@@ -5159,6 +5356,7 @@
     $("evSubmitBtn").textContent = ev ? (stored && stored.syncState === "failed" ? "Retry Save" : "Update") : "Save";
     $("evDeleteBtn").style.display = ev && !readOnly ? "block" : "none";
     $("evToTaskBtn").style.display = ev && !readOnly ? "block" : "none";
+    renderEventPrep(ev && ev.seriesId && !ev.isSeq ? ev : null);
     setScope("one");
     $("evScopeRow").style.display = stored && stored.seriesId && stored.gcalId && !readOnly ? "grid" : "none";
     $("addSheet").classList.add("open");
@@ -5592,11 +5790,12 @@
     const urgent = state.tasks
       .filter(t => !t.done && !t.doneToday && bucket(t) === "urgent")
       .sort((a, b) => (slack(a) ?? 0) - (slack(b) ?? 0));
+    const routineOff = !started && routineOffReason(todayStr);
     return {
       date: todayStr,
       routine: {
         name: preset.name,
-        total: steps.length,
+        total: routineOff ? 0 : steps.length,
         done: steps.filter(st => st.done).length,
         current: nextStep && !endedToday(preset) ? nextStep.text : "",
         startedAt: started ? preset.startedAt : "",
