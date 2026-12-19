@@ -336,6 +336,7 @@
   .cal-block.cont { border-left-style: dashed; }
   .wk-ev.k-free, .wk-ev.k-winddown { background: transparent !important; border: 1px dashed var(--k-free-line) !important; }
   .wk-ev.k-winddown { border-color: var(--k-wind-line) !important; }
+  .wk-ev.wk-routine { pointer-events: none; z-index: 0; color: var(--muted); }
   .cal-block.k-winddown { border-left-color: var(--k-winddown); background: color-mix(in srgb, var(--k-winddown) 18%, transparent); }
   .cal-block.k-sleep { border-left-color: var(--k-sleep); background: color-mix(in srgb, var(--k-sleep) 22%, transparent); }
   .cal-block .gym-band { position: absolute; left: 0; right: 0; background: color-mix(in srgb, var(--k-gym) 22%, transparent); border-left: 3.5px solid var(--k-gym); margin-left: -3.5px; pointer-events: none; }
@@ -997,7 +998,7 @@
       <button type="button" class="secondary-btn" id="restoreDismissedBtn" style="font-size:13px; color:var(--muted);">Restore Dismissed Calendar Tasks</button>
       <input type="file" id="importFileInput" accept="application/json" style="display:none;">
     </div>
-    <div class="app-version">Today app v5.24 · Dec 19, 2026</div>
+    <div class="app-version">Today app v5.25 · Dec 19, 2026</div>
   </section>
 </main>
 
@@ -1525,7 +1526,17 @@
         t.style.height = (pxOf(Math.min(cutFree.ev.eMin, p.e)) - pxOf(p.s)) + "px";
         el.appendChild(t);
       }
-      el.onclick = () => openEventSheet(p.ev);
+      // Free time / wind down are space you can still plan in: tapping inside adds an event at that
+      // time; tapping the label edits the block itself
+      lbl.style.cursor = "pointer";
+      lbl.onclick = (e) => { e.stopPropagation(); openEventSheet(p.ev); };
+      el.onclick = (e) => {
+        const r = el.getBoundingClientRect();
+        const atMin = s0 + Math.floor(((e.clientY - r.top) / Math.max(1, r.height)) * (e0 - s0) / 15) * 15;
+        const st = Math.max(s0, Math.min(atMin, e0 - 15));
+        openEventSheet(null, fromMins(st), fromMins(Math.min(st + 60, 24 * 60 - 1)));
+      };
+      el.title = "Tap to add an event here · tap the label to edit " + p.ev.title;
       canvas.appendChild(el);
     });
     lights.forEach(ev => {
@@ -2277,6 +2288,13 @@
   const SYNC_AHEAD_DAYS = 400;
   const AUTO_TASK_AHEAD_DAYS = 60; // deadline tasks only for the next two months
   let firstLoadRetries = 0;
+  // What's on screen, as one string: if a sync leaves it the same, there's nothing to redraw
+  function viewSignature() {
+    try {
+      return JSON.stringify([state.events, state.tasks, state.presets, state.activePreset, state.rules,
+        state.routineOffDays, state.completedAutoIds, state.dismissedAutoIds, state.outbox && state.outbox.length]);
+    } catch (e) { return String(Math.random()); }
+  }
   // The first sync after opening only fetches the next two weeks, so today's schedule shows
   // in a few seconds; the full 13 months follow right after in the background.
   let fullSyncedOnce = false;
@@ -2314,13 +2332,16 @@
       return { ok: false };
     }
     state.lastSyncError = "";
+    const sigBefore = viewSignature();
     const failures = applyOpResults(ops, res.results || []);
     handleCloud(res.cloud);   // settings from Drive first, so Google data is merged on top
     ingestRemote(res);
     state.lastSyncAt = new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
     applyAutoRampIfNeeded(false);
     saveState();
-    renderAll();
+    // Background syncs that changed nothing don't redraw the screen (no jumps, no lost clicks)
+    if (viewSignature() !== sigBefore || !silent) renderAll();
+    else updateSyncPillUi();
     if (failures.length) {
       const why = state.lastRejection && state.lastRejection.error ? `: ${state.lastRejection.error.slice(0, 120)}` : "";
       toast(`Google rejected "${failures[0]}"${why}`);
@@ -2913,6 +2934,10 @@
     state.driveError = "";
     const cache = state.driveCache || (state.driveCache = {});
     const now = Date.now();
+    // drive minutes only (not the fetch times): if they didn't change, the screen doesn't need redrawing
+    const minsSig = () => JSON.stringify(Object.keys(cache).sort().map(k => [k, cache[k].base, cache[k].error || "",
+      Object.entries(cache[k].byBucket || {}).sort().map(([b, v]) => [b, v.mins])]));
+    const before = minsSig();
     pairs.forEach(p => {
       const r = res.drive && res.drive[p.k];
       if (!r) return;
@@ -2929,7 +2954,7 @@
     // Drop stale entries
     Object.keys(cache).forEach(k => { if (now - (cache[k].at || 0) > 60 * 864e5) delete cache[k]; });
     saveState();
-    renderAll();
+    if (minsSig() !== before) renderAll();
     if (neededDrives.size > pairs.length) setTimeout(refreshDriveTimes, 1500);
   }
 
@@ -3337,6 +3362,8 @@
   }
 
   function mountDaySchedule(containerEl, targetDate, showSequenceCard, isInlineEmbed = false) {
+    const prevScroller = containerEl.querySelector("#calScroll");   // keep where you were scrolled to
+    const prevScroll = prevScroller ? { key: prevScroller.dataset.scrollKey, top: prevScroller.scrollTop } : null;
     containerEl.replaceChildren();
     const tpl = $("dayScheduleTpl").content.cloneNode(true);
     containerEl.appendChild(tpl);
@@ -3989,12 +4016,20 @@
         renderAll();
       });
     }
-    if (!isInlineEmbed && targetDate === todayStr) {
-      const now = new Date();
-      const focusHour = Math.max(START_HOUR, Math.min(END_HOUR - 4, now.getHours() - 1));
-      scroller.scrollTop = (focusHour - START_HOUR) * PX_PER_HOUR;
-    } else {
-      scroller.scrollTop = (7 - START_HOUR) * PX_PER_HOUR;
+    // Only jump to the right time when you switch days, not every time the screen redraws
+    const scrollKey = (isInlineEmbed ? "embed:" : "") + targetDate;
+    if (prevScroll && prevScroll.key === scrollKey) {
+      scroller.dataset.scrollKey = scrollKey;
+      scroller.scrollTop = prevScroll.top;
+    } else if (scroller.dataset.scrollKey !== scrollKey) {
+      scroller.dataset.scrollKey = scrollKey;
+      if (!isInlineEmbed && targetDate === todayStr) {
+        const now = new Date();
+        const focusHour = Math.max(START_HOUR, Math.min(END_HOUR - 4, now.getHours() - 1));
+        scroller.scrollTop = (focusHour - START_HOUR) * PX_PER_HOUR;
+      } else {
+        scroller.scrollTop = (7 - START_HOUR) * PX_PER_HOUR;
+      }
     }
   }
 
@@ -4101,9 +4136,23 @@
         col.appendChild(line);
       }
 
-      const timed = dayEvs
+      const timedAll = dayEvs
         .filter(e => !e.allDay)
         .map(e => ({ ...e, sMin: toMins(e.start), eMin: toEndMins(e.end) }));
+      // Free time / wind down sit behind your plans at full width (like the day view)
+      const isRoutineWk = e => !e.isSeq && ["free", "winddown"].includes(eventKind(e));
+      timedAll.filter(isRoutineWk).forEach(ev => {
+        const cStart = Math.max(ev.sMin, START_HOUR * 60), cEnd = Math.min(ev.eMin, END_HOUR * 60);
+        if (cEnd <= cStart) return;
+        const blk = document.createElement("div");
+        blk.className = "wk-ev wk-routine k-" + eventKind(ev);
+        blk.style.top = (((cStart - START_HOUR * 60) / 60) * WK_PX_PER_HOUR) + "px";
+        blk.style.height = Math.max(16, ((cEnd - cStart) / 60) * WK_PX_PER_HOUR - 1) + "px";
+        blk.style.left = "1px"; blk.style.width = "calc(100% - 2px)";
+        blk.textContent = ev.title;
+        col.appendChild(blk);
+      });
+      const timed = timedAll.filter(e => !isRoutineWk(e));
       const laidOut = layoutTimedEvents(timed);
 
       laidOut.forEach(ev => {
@@ -4132,7 +4181,11 @@
       body.appendChild(col);
     });
 
-    $("wkScroll").scrollTop = (7 - START_HOUR) * WK_PX_PER_HOUR;
+    const wkKey = dates[0] + "|" + span;
+    if ($("wkScroll").dataset.scrollKey !== wkKey) {
+      $("wkScroll").dataset.scrollKey = wkKey;
+      $("wkScroll").scrollTop = (7 - START_HOUR) * WK_PX_PER_HOUR;
+    }
   }
 
   function renderMonthView() {
@@ -5939,8 +5992,10 @@
 
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden) {
-      reloadIfOtherTabSaved();
-      renderAll();
+      // redraw only if something actually changed while you were away
+      const reloaded = reloadIfOtherTabSaved();
+      const newDay = performDailyRolloverIfNeeded();
+      if (reloaded || newDay) renderAll();
       autoSyncIfPossible();
     }
   });
