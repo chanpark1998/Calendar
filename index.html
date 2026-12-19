@@ -997,7 +997,7 @@
       <button type="button" class="secondary-btn" id="restoreDismissedBtn" style="font-size:13px; color:var(--muted);">Restore Dismissed Calendar Tasks</button>
       <input type="file" id="importFileInput" accept="application/json" style="display:none;">
     </div>
-    <div class="app-version">Today app v5.23 · Dec 18, 2026</div>
+    <div class="app-version">Today app v5.24 · Dec 19, 2026</div>
   </section>
 </main>
 
@@ -1963,7 +1963,7 @@
     "autoRampSwitch", "syncSeqToGcal", "schoolCalendarId", "workCalendarId", "eventCommuteOverrides",
     "completedAutoIds", "dismissedAutoIds", "tasks", "lastActiveDate", "lastRampAutoDate",
     "rampAutoPreset", "rampAutoReason", "convertedEventIds", "doneLog", "lastReviewWeek", "rampEnds", "deletedTasks",
-    "autoDueOverrides", "routineOffDays"
+    "autoDueOverrides", "routineOffDays", "deletedPresets"
   ];
   function cloudSnapshot() {
     const o = {};
@@ -2008,7 +2008,8 @@
     const unionArr = (x, y) => [...new Set([...(x || []), ...(y || [])])];
     const keepDone = { completedAutoIds: unionArr(state.completedAutoIds, d.completedAutoIds), dismissedAutoIds: unionArr(state.dismissedAutoIds, d.dismissedAutoIds) };
     const keepRamp = {
-      presets: mergePresets(state.presets, d.presets),
+      deletedPresets: mergeDeletedPresets(state.deletedPresets, d.deletedPresets),
+      presets: mergePresets(state.presets, d.presets, mergeDeletedPresets(state.deletedPresets, d.deletedPresets)),
       rampLog: mergeRampLog(state.rampLog, d.rampLog)
     };
     keepRamp.rampEnds = mergeRampEnds(state.rampEnds, d.rampEnds, keepRamp.presets, todayStr);
@@ -2018,6 +2019,7 @@
     keepRamp.autoDueOverrides = ovr;
     CLOUD_FIELDS.forEach(k => { if (d[k] !== undefined && k !== "tasks" && k !== "deletedTasks") state[k] = d[k]; });
     Object.assign(state, keepDone, keepRamp);
+    if (!state.presets[state.activePreset]) state.activePreset = Object.keys(state.presets)[0];
     const deleted = Object.assign({}, state.deletedTasks || {}, d.deletedTasks || {});
     state.deletedTasks = deleted;
     if (Array.isArray(d.tasks)) {
@@ -2095,11 +2097,19 @@
     (p.pauses || []).forEach(x => ts.push(Date.parse(x.s || "") || 0, Date.parse(x.e || "") || 0));
     return Math.max(...ts);
   }
-  function mergePresets(local, cloudP) {
+  function mergePresets(local, cloudP, deleted) {
     const out = Object.assign({}, local || {});
     Object.keys(cloudP || {}).forEach(k => {
       if (!out[k] || presetStamp(cloudP[k]) >= presetStamp(out[k])) out[k] = cloudP[k];
     });
+    // a deleted routine stays deleted unless it was changed after the deletion
+    Object.keys(deleted || {}).forEach(k => { if (out[k] && presetStamp(out[k]) <= deleted[k]) delete out[k]; });
+    if (!Object.keys(out).length) out.school = JSON.parse(JSON.stringify(defaultPresets.school));
+    return out;
+  }
+  function mergeDeletedPresets(a, b) {
+    const out = Object.assign({}, a || {});
+    Object.entries(b || {}).forEach(([k, v]) => { if (!out[k] || v > out[k]) out[k] = v; });
     return out;
   }
   // Routine history: keep every day from both copies (the fuller entry wins a tie)
@@ -3624,6 +3634,8 @@
         delRampBtn.onclick = () => {
           const gone = preset.name;
           captureUndoSnapshot("Deleted routine");
+          // remember the deletion, so another device's older copy can't bring it back
+          state.deletedPresets = Object.assign({}, state.deletedPresets || {}, { [state.activePreset]: Date.now() });
           delete state.presets[state.activePreset];
           state.activePreset = Object.keys(state.presets)[0];
           state.rampAutoPreset = "";
