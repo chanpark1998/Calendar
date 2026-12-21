@@ -501,13 +501,13 @@
   body.desktop .top-row-2 { margin-top: 0; gap: 10px; }
   body.desktop .date-block h1 { font-size: 26px; }
   body.desktop #viewCalendar { display: block; grid-column: 1; grid-row: 2; min-width: 0; }
-  body.desktop #viewTasks, body.desktop #viewSettings { grid-column: 2; grid-row: 2; position: sticky; top: 14px; max-height: calc(100vh - 28px); overflow-y: auto; padding: 0 4px 90px; scrollbar-width: thin; }
+  body.desktop #viewTasks, body.desktop #viewSettings, body.desktop #viewHabits { grid-column: 2; grid-row: 2; position: sticky; top: 14px; max-height: calc(100vh - 28px); overflow-y: auto; padding: 0 4px 90px; scrollbar-width: thin; }
   body.desktop .desk-side { display: block; }
   body.desktop .desk-side .cal-wrap, body.desktop .desk-side .urgent-banner { display: none !important; }
   body.desktop .week-scroll { height: calc(100vh - 250px); min-height: 420px; }
   body.desktop .cal-scroll { max-height: calc(100vh - 230px); }
   body.desktop .hint-line { display: none; }
-  body.desktop nav.bottom-nav { left: auto; right: 32px; bottom: 18px; width: 400px; height: 60px; padding: 6px; border: 1px solid var(--line); border-radius: 18px; box-shadow: 0 10px 30px rgba(0,0,0,0.35); grid-template-columns: 1fr 1fr 1fr; }
+  body.desktop nav.bottom-nav { left: auto; right: 32px; bottom: 18px; width: 480px; height: 60px; padding: 6px; border: 1px solid var(--line); border-radius: 18px; box-shadow: 0 10px 30px rgba(0,0,0,0.35); grid-template-columns: repeat(4, minmax(0, 1fr)); }
   body.desktop .nav-btn[data-tab="Calendar"] { display: none; }
   body.desktop .nav-btn { flex-direction: row; gap: 6px; font-size: 13px; }
   body.desktop .update-bar { bottom: 96px; left: auto; right: 32px; transform: none; }
@@ -619,9 +619,9 @@
   nav.bottom-nav {
     position: fixed; bottom: 0; left: 0; right: 0;
     height: calc(var(--nav-h) + env(safe-area-inset-bottom));
-    padding: 6px 14px calc(env(safe-area-inset-bottom) + 6px);
+    padding: 6px 8px calc(env(safe-area-inset-bottom) + 6px);
     background: var(--surface); border-top: 1px solid var(--line);
-    display: grid; grid-template-columns: 1fr 1fr 1fr 1fr; gap: 6px; z-index: 20;
+    display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; z-index: 20;
   }
   .nav-btn {
     border: 0; background: transparent; color: var(--muted);
@@ -800,6 +800,91 @@
   .wr-bars .ok { background: var(--sage); } .wr-bars .no { background: var(--k-free); }
   .wr-labs { display: flex; gap: 4px; font-size: 10px; color: var(--muted); }
   .wr-labs span { flex: 1; text-align: center; }
+  .hb-card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; margin-bottom: 12px; }
+  .hb-card.try { background: var(--amber-soft); border-color: color-mix(in srgb, var(--amber) 30%, transparent); }
+  .hb-lbl { font-size: 11px; color: var(--muted); letter-spacing: 0.04em; }
+  .hb-t { font-size: 15px; font-weight: 600; margin: 3px 0 7px; line-height: 1.35; }
+  .hb-t .lead { color: var(--amber); }
+  .hb-pills { display: flex; gap: 6px; flex-wrap: wrap; }
+  .hb-pill { font-size: 12px; border-radius: 999px; padding: 3px 9px; background: var(--chip); color: var(--muted); }
+  .hb-pill.ok { color: var(--sage); background: color-mix(in srgb, var(--sage) 16%, transparent); }
+  .hb-pill.no { color: var(--k-free); background: color-mix(in srgb, var(--k-free) 16%, transparent); }
+  .hb-grid { display: grid; grid-template-columns: 82px repeat(14, minmax(0, 1fr)) 40px; gap: 4px 3px; align-items: center; margin-top: 8px; }
+  .hb-grid .nm { font-size: 13px; font-weight: 600; line-height: 1.15; }
+  .hb-grid .nm small { display: block; font-weight: 400; font-size: 10px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .hb-grid .hd { font-size: 10px; color: var(--muted); text-align: center; }
+  .hb-grid .hd.today { color: var(--ink); font-weight: 700; }
+  .hb-grid .c { height: 18px; border-radius: 4px; background: var(--chip); }
+  .hb-grid .c.done { background: var(--sage); }
+  .hb-grid .c.missed { background: var(--k-free); }
+  .hb-grid .c.partial { background: color-mix(in srgb, var(--k-free) 55%, var(--chip)); }
+  .hb-grid .c.off { background: transparent; border: 1px dashed var(--line); height: 16px; }
+  .hb-grid .c.pending { background: transparent; border: 1px solid var(--line); height: 16px; }
+  .hb-grid .ct { font-size: 12px; color: var(--muted); text-align: right; }
+  .hb-grid .sep { grid-column: 1 / -1; height: 1px; background: var(--line); margin: 2px 0; }
+  .hb-legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 11px; color: var(--muted); margin-top: 9px; }
+  .hb-legend i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
+  .hb-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 5px 0 6px; }
+  .hb-stats .v { font-size: 17px; font-weight: 600; }
+  .hb-stats .n { font-size: 11px; color: var(--muted); }
+  .hb-sg { padding: 10px 0; border-top: 1px solid var(--line); }
+  .hb-sg:first-of-type { border-top: 0; padding-top: 4px; }
+  .hb-sg b { font-weight: 600; font-size: 14px; }
+  .hb-sg .w { color: var(--muted); font-size: 13px; margin-top: 2px; line-height: 1.4; }
+  .hb-sg .f { color: var(--amber); font-size: 13px; margin-top: 5px; }
+  .hb-sg .f::before { content: "Try: "; color: var(--muted); }
+  .hb-empty { color: var(--muted); font-size: 13px; line-height: 1.45; }
+  :root { --away: #b9c6d6; --away-ink: #4d6480; --away-bg: #e8eef5; }
+  :root[data-theme="dark"] { --away: #3a4553; --away-ink: #9db3cc; --away-bg: #1e2530; }
+  .hb-grid .c.away { background: repeating-linear-gradient(135deg, var(--away) 0 3px, transparent 3px 6px); }
+  .hb-grid .hd.aw { color: var(--away-ink); }
+  .hb-away-sw { background: repeating-linear-gradient(135deg, var(--away) 0 2px, transparent 2px 4px); border: 1px solid var(--away); }
+  .hb-pill.aw { color: var(--away-ink); background: var(--away-bg); }
+  .hb-away { display: flex; align-items: center; justify-content: space-between; gap: 10px; background: var(--away-bg); border: 1px solid color-mix(in srgb, var(--away-ink) 30%, transparent); border-radius: 12px; padding: 9px 12px; margin-bottom: 12px; }
+  .hb-away b { color: var(--away-ink); font-weight: 600; font-size: 14px; }
+  .hb-away small { display: block; color: var(--muted); font-size: 12px; margin-top: 1px; }
+  .hb-away-add { display: flex; justify-content: flex-end; margin: -4px 0 8px; }
+  .hb-away-btn { font: inherit; font-size: 13px; border: 0; border-radius: 999px; padding: 6px 12px; background: var(--away-bg); color: var(--away-ink); cursor: pointer; white-space: nowrap; }
+  .hb-away { display: block; cursor: default; }
+  .hb-away-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+  .hb-trip-now { margin-top: 8px; font-size: 14px; color: var(--ink); cursor: pointer; }
+  .hb-trip-now i { font-style: normal; font-size: 11px; font-weight: 700; letter-spacing: 0.04em; color: var(--amber); margin-right: 7px; }
+  .hb-away:has(.hb-trip-tg) { cursor: pointer; }
+  .hb-trip-more { display: none; margin-top: 8px; border-top: 1px solid color-mix(in srgb, var(--away-ink) 25%, transparent); }
+  .hb-away.open .hb-trip-more { display: block; }
+  .hb-away.open .hb-trip-now { display: none; }
+  .hb-trip-step { display: grid; grid-template-columns: 88px 1fr; gap: 8px; padding: 7px 0; border-top: 1px solid color-mix(in srgb, var(--away-ink) 14%, transparent); }
+  .hb-trip-step:first-child { border-top: 0; }
+  .hb-trip-step .w { font-size: 11px; color: var(--muted); letter-spacing: 0.03em; padding-top: 2px; }
+  .hb-trip-step.cur .w { color: var(--amber); font-weight: 700; }
+  .hb-trip-step.past { opacity: 0.5; }
+  .hb-trip-step .t { font-size: 13.5px; color: var(--ink); line-height: 1.4; }
+  .hb-trip-step .t span { display: block; color: var(--muted); font-size: 12px; margin-top: 1px; }
+  .hb-trip-tg { margin-top: 6px; font-size: 12px; color: var(--away-ink); }
+  .hb-trip-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 9px 0; border-top: 1px solid var(--line); }
+  .hb-trip-row:first-of-type { border-top: 0; }
+  .hb-trip-row b { font-weight: 600; font-size: 14px; }
+  .hb-trip-row small { display: block; color: var(--muted); font-size: 12px; margin-top: 1px; }
+  .hb-trip-add { margin-top: 8px; }
+  .hb-frow select { font: inherit; font-size: 16px; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); max-width: 60%; }
+  .cal-trip { position: absolute; left: -6px; right: 4px; border-top: 2px dashed var(--away-ink); z-index: 3; cursor: pointer; }
+  .cal-trip span { position: absolute; left: 10px; top: -10px; background: var(--surface); padding: 0 6px; font-size: 12px; font-weight: 600; color: var(--away-ink); line-height: 1.3; }
+  .cal-trip small { display: block; font-weight: 400; color: var(--muted); font-size: 11px; }
+  .nav-btn.has-dot svg { overflow: visible; }
+  .nav-btn.has-dot { position: relative; }
+  .nav-btn.has-dot::after { content: ""; position: absolute; top: 6px; left: calc(50% + 8px); width: 8px; height: 8px; border-radius: 50%; background: var(--amber); }
+  .hb-frow { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--line); font-size: 14px; }
+  .hb-frow:first-of-type { border-top: 0; }
+  .hb-frow input { font: inherit; font-size: 16px; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); max-width: 60%; }
+  .hb-chips { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0 12px; }
+  .hb-chip { font: inherit; font-size: 13px; border: 0; border-radius: 999px; padding: 5px 11px; background: var(--chip); color: var(--muted); cursor: pointer; }
+  .hb-chip.on { background: var(--away-bg); color: var(--away-ink); }
+  .hb-chip:disabled { cursor: default; }
+  .hb-fbtns { display: flex; gap: 8px; }
+  .hb-fbtns button { font: inherit; font-size: 14px; border: 0; border-radius: 10px; padding: 9px 14px; cursor: pointer; }
+  .hb-save { background: var(--sage); color: var(--on-sage); font-weight: 600; flex: 1; }
+  .hb-del { background: var(--urgent-soft); color: var(--urgent); }
+  .hb-cancel { background: var(--chip); color: var(--ink); }
   .wr-src { font-size: 11px; color: var(--muted); padding-top: 8px; border-top: 1px solid var(--line); }
   .date-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; margin-bottom: 10px; }
   .date-row input[type=date] { margin-bottom: 0 !important; }
@@ -913,6 +998,9 @@
     <div class="sec-head">How long things actually take</div>
     <div class="stats-box" id="statsBox"></div>
   </section>
+
+  <!-- ==================== HABITS: sleep, routine, gym, devotional ==================== -->
+  <section class="view" id="viewHabits"><div id="habitsMount"></div></section>
 
   <!-- ==================== VIEW 3: SETTINGS & SYNC ==================== -->
   <section class="view" id="viewSettings">
@@ -1028,7 +1116,7 @@
       <button type="button" class="secondary-btn" id="restoreDismissedBtn" style="font-size:13px; color:var(--muted);">Restore Dismissed Calendar Tasks</button>
       <input type="file" id="importFileInput" accept="application/json" style="display:none;">
     </div>
-    <div class="app-version">Today app v5.28 · Dec 19, 2026</div>
+    <div class="app-version">Today app v5.32 · Dec 21, 2026</div>
   </section>
 </main>
 
@@ -1127,6 +1215,10 @@
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
     <span>Tasks</span>
     <span class="nav-badge" id="urgentBadge" style="display:none;">0</span>
+  </button>
+  <button type="button" class="nav-btn" data-tab="Habits">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 12 7 12 10 5 14 19 17 12 21 12"/></svg>
+    <span>Habits</span>
   </button>
   <button type="button" class="nav-btn" data-tab="Settings">
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
@@ -1593,6 +1685,17 @@
     if (real[0] && real[0].sMin - 45 < min) min = real[0].sMin - 45;
     return { min, ev: null };
   }
+  function drawTripBedtime(canvas, ds) {
+    const tb = tripBedtimeOn(ds);
+    if (!tb) return;
+    const m = Math.min(tb.bed.min, END_HOUR * 60 - 12);
+    const el = document.createElement("div");
+    el.className = "cal-trip";
+    el.style.top = (((m - START_HOUR * 60) / 60) * PX_PER_HOUR) + "px";
+    el.innerHTML = `<span>Lights out tonight: ${fmtNightClock(tb.bed.min)}, not ${fmtNightClock(tb.bed.usual)}<small>${escHtml(tb.pd.name)} · shifting before you fly</small></span>`;
+    el.onclick = () => switchTab("Habits");
+    canvas.appendChild(el);
+  }
   function drawWakeLine(canvas, timed, isWakeEv, isRoutineEv, isLightsEv) {
     const w = wakeMinFor(timed, isWakeEv, e => isRoutineEv(e) || isLightsEv(e));
     if (w.min > END_HOUR * 60) return;
@@ -1727,6 +1830,8 @@
   const DAY_NAMES = ["Sundays", "Mondays", "Tuesdays", "Wednesdays", "Thursdays", "Fridays", "Saturdays"];
   function routineOffReason(ds) {
     if (state.routineForceDate === ds) return "";
+    const aw = awayOn(ds);
+    if (aw && aw.routineOff) return `away (${aw.name})`;
     const dow = parseDateStr(ds).getDay();
     if ((state.routineOffDays || []).includes(dow)) return `${DAY_NAMES[dow]} are off`;
     const dayEvs = visibleEvents().filter(e => e.date === ds);
@@ -2005,7 +2110,7 @@
     "autoRampSwitch", "syncSeqToGcal", "schoolCalendarId", "workCalendarId", "eventCommuteOverrides",
     "completedAutoIds", "dismissedAutoIds", "tasks", "lastActiveDate", "lastRampAutoDate",
     "rampAutoPreset", "rampAutoReason", "convertedEventIds", "doneLog", "lastReviewWeek", "rampEnds", "deletedTasks",
-    "autoDueOverrides", "routineOffDays", "deletedPresets", "sleepLog", "reviewTry"
+    "autoDueOverrides", "routineOffDays", "deletedPresets", "sleepLog", "reviewTry", "awayRanges", "awayIgnored"
   ];
   function cloudSnapshot() {
     const o = {};
@@ -2060,6 +2165,8 @@
     Object.entries(state.autoDueOverrides || {}).forEach(([k, v]) => { if (!ovr[k] || (v.at || 0) > (ovr[k].at || 0)) ovr[k] = v; });
     keepRamp.autoDueOverrides = ovr;
     keepRamp.sleepLog = mergeSleepLog(state.sleepLog, d.sleepLog);
+    keepRamp.awayRanges = mergeAwayRanges(state.awayRanges, d.awayRanges);
+    keepRamp.awayIgnored = Object.assign({}, d.awayIgnored || {}, state.awayIgnored || {});
     if (state.reviewTry && (!d.reviewTry || (state.reviewTry.at || 0) > (d.reviewTry.at || 0))) keepRamp.reviewTry = state.reviewTry;
     CLOUD_FIELDS.forEach(k => { if (d[k] !== undefined && k !== "tasks" && k !== "deletedTasks") state[k] = d[k]; });
     Object.assign(state, keepDone, keepRamp);
@@ -2315,7 +2422,7 @@
   function inferTaskCategory(title, calType) {
     const t = String(title || "").toLowerCase();
     const has = re => re.test(t);
-    if (has(/er project|portfolio|ercot|vrptw|olist|recruiter|interview|resume|résumé|linkedin|job|application|apply to|career|offer letter|networking|401\(?k\)?|rollover|fidelity|vestwell/)) return "job";
+    if (/^er\b/.test(t) || has(/er project|portfolio|ercot|vrptw|olist|recruiter|interview|resume|résumé|linkedin|job|application|apply to|career|offer letter|networking|401\(?k\)?|rollover|fidelity|vestwell/)) return "job";
     if (has(/\blucy\b|\bdog\b|heartworm|flea|medicine|laundry|dishes|vacuum|trash|clean (the|my|room|house|car|kitchen|bathroom)|meal prep|\bcook\b|groceries/)) return "chore";
     if (calType === "school" || has(/buan|sysm|\bexam|\bquiz|reading|homework|\bhw\b|research|konyar|\bclass\b|lecture|overleaf|tuition|semester|syllabus|course|professor|\butd\b|thesis|assignment|midterm|final/)) return "school";
     if (has(/\bcar\b|tire|inspection|oil change|maintenance|\bdmv\b|\bbank\b|pick up|pickup|drop off|return |\bbuy\b|pharmacy|post office|\bmail\b|\bpay\b|\bbill\b|renew|appointment|haircut|dentist|doctor/)) return "errand";
@@ -2330,7 +2437,7 @@
   function viewSignature() {
     try {
       return JSON.stringify([state.events, state.tasks, state.presets, state.activePreset, state.rules,
-        state.routineOffDays, state.completedAutoIds, state.dismissedAutoIds, state.outbox && state.outbox.length, state.sleepLog]);
+        state.routineOffDays, state.completedAutoIds, state.dismissedAutoIds, state.outbox && state.outbox.length, state.sleepLog, state.awayRanges, state.awayIgnored]);
     } catch (e) { return String(Math.random()); }
   }
   // The first sync after opening only fetches the next two weeks, so today's schedule shows
@@ -2713,7 +2820,20 @@
       : [];
     state.tasks = dedupeGtaskCopies([...manualTasks, ...hydratedAuto, ...keptAuto]);
     migratePrepRules();
+    fixErCategory();
     refreshLinkedTasks();
+  }
+  // "ER: …" tasks made before Dec 21, 2026 were filed under Personal; they belong with the ER project (Job Search).
+  // Only tasks not edited since then are moved, so a later choice of category is kept.
+  function fixErCategory() {
+    const cutoff = Date.parse("2026-12-21T18:00:00Z");
+    let changed = false;
+    state.tasks.forEach(t => {
+      if (!t.isAuto && /^ER\b/.test(String(t.title || "").trim()) && t.category === "personal" && (t.mtime || 0) < cutoff) {
+        t.category = "job"; t.mtime = Date.now(); changed = true;
+      }
+    });
+    if (changed) markCloudDirty();
   }
 
   function mapReminders(r) {
@@ -3343,11 +3463,191 @@
   const DOW_LONG = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
   function joinWords(arr) { return arr.length < 2 ? (arr[0] || "") : arr.slice(0, -1).join(", ") + " and " + arr[arr.length - 1]; }
 
-  function buildWeeklyReview() {
+  // ---------- Away days (trips, retreats): habits pause, routine off, sleep left out ----------
+  // From the calendar: all-day or multi-day events named like a trip, and flights. Or added by hand (state.awayRanges).
+  const AWAY_WORDS = /\b(retreat|trip|vacation|conference|camp|travel(?:ing|ling)?)\b/i;
+  const FLIGHT_WORDS = /\bflight\b|\bKE\s?\d{2,4}\b|✈/i;
+  let awayCache = { key: "", byDate: {}, periods: [] };
+  function awayKey() { return [todayStr, (state.events || []).length, JSON.stringify(state.awayRanges || []), JSON.stringify(state.awayIgnored || {})].join("|"); }
+  function awayData() {
+    const key = awayKey();
+    if (awayCache.key === key) return awayCache;
+    const periods = [];
+    // calendar
+    const byId = {};
+    visibleEvents().forEach(e => {
+      const t = String(e.title || "");
+      const id = e.gcalId || e.contOf || e.id;
+      if (FLIGHT_WORDS.test(t) || (AWAY_WORDS.test(t) && (e.allDay || e.contOf || (state.events || []).some(x => x !== e && (x.gcalId || x.contOf || x.id) === id && x.date !== e.date)))) {
+        (byId[id] = byId[id] || { title: t.trim(), dates: new Set() }).dates.add(e.date);
+      }
+    });
+    Object.entries(byId).forEach(([id, g]) => {
+      const ds = [...g.dates].sort();
+      const pk = `cal:${id}:${ds[0]}`;
+      if ((state.awayIgnored || {})[pk]) return;
+      periods.push({ key: pk, source: "calendar", from: ds[0], to: ds[ds.length - 1], name: g.title, routineOff: true, keepSleep: false });
+    });
+    (state.awayRanges || []).filter(r => r && !r.deleted && r.from && r.to).forEach(r =>
+      periods.push({ key: `man:${r.id}`, id: r.id, source: "manual", from: r.from, to: r.to, name: r.name || "Away", routineOff: r.routineOff !== false, keepSleep: Boolean(r.keepSleep), tz: r.tz || "" }));
+    periods.sort((a, b) => a.from.localeCompare(b.from));
+    const byDate = {};
+    periods.forEach(pd => {
+      for (let d = pd.from, g = 0; d <= pd.to && g < 60; d = addDaysStr(d, 1), g++) if (!byDate[d] || pd.source === "manual") byDate[d] = pd;
+    });
+    awayCache = { key, byDate, periods };
+    return awayCache;
+  }
+  function awayOn(ds) { return awayData().byDate[ds] || null; }
+  // ---------- Trip plans (jet lag + coming home) ----------
+  // Based on CDC Yellow Book / AASM guidance: shift bedtime ~30 min a night toward the destination before
+  // a long trip; late-afternoon light after flying "west" (body clock later), morning light after "east";
+  // trips under 2 days stay on home time. Body clocks adjust ~1.5 h/day later, ~1 h/day earlier.
+  const TRIP_TZ = [
+    [/seoul|korea|incheon|\bicn\b|gimpo|busan|jeju|\bKE\s?\d{2,4}\b|\bOZ\s?\d{2,4}\b/i, "Asia/Seoul", "Seoul"],
+    [/tokyo|japan|narita|haneda|osaka|kyoto/i, "Asia/Tokyo", "Tokyo"],
+    [/taipei|taiwan/i, "Asia/Taipei", "Taipei"], [/hong kong/i, "Asia/Hong_Kong", "Hong Kong"],
+    [/shanghai|beijing|china/i, "Asia/Shanghai", "China"], [/singapore/i, "Asia/Singapore", "Singapore"],
+    [/london|england|\buk\b|heathrow/i, "Europe/London", "London"], [/paris|france/i, "Europe/Paris", "Paris"],
+    [/new york|\bnyc\b|boston|washington dc|\bd\.?c\.?\b|atlanta|miami|orlando/i, "America/New_York", "the East Coast"],
+    [/los angeles|\bLAX\b|san francisco|seattle|las vegas|california/i, "America/Los_Angeles", "the West Coast"],
+    [/honolulu|hawaii/i, "Pacific/Honolulu", "Hawaii"], [/mexico city|cancun/i, "America/Mexico_City", "Mexico"]];
+  const TRIP_TZ_NAMES = Object.fromEntries(TRIP_TZ.map(x => [x[1], x[2]]));
+  function tzOffsetMin(tz, ds) {
+    try {
+      const parts = new Intl.DateTimeFormat("en-US", { timeZone: tz, timeZoneName: "longOffset" }).formatToParts(new Date(ds + "T12:00:00Z"));
+      const v = (parts.find(x => x.type === "timeZoneName") || {}).value || "GMT";
+      const m = v.match(/GMT([+-])(\d{1,2})(?::?(\d{2}))?/);
+      return m ? (m[1] === "-" ? -1 : 1) * (Number(m[2]) * 60 + Number(m[3] || 0)) : 0;
+    } catch (e) { return null; }
+  }
+  function tripTz(pd) {
+    if (pd.tz) return pd.tz === "none" ? null : pd.tz;
+    const texts = [pd.name].concat(visibleEvents().filter(e => e.date >= addDaysStr(pd.from, -1) && e.date <= addDaysStr(pd.to, 1) && FLIGHT_WORDS.test(e.title || "")).map(e => e.title));
+    for (const t of texts) { const hit = TRIP_TZ.find(x => x[0].test(t || "")); if (hit) return hit[1]; }
+    return null;
+  }
+  function usualLightsOut(ds) {
+    const ev = visibleEvents().find(e => e.date === ds && !e.allDay && /^lights[\s-]?out\b/i.test(String(e.title || "").trim()));
+    return ev ? toMins(ev.start) : 23 * 60;
+  }
+  function tripPlan(pd) {
+    const len = Math.round((parseDateStr(pd.to) - parseDateStr(pd.from)) / 864e5) + 1;
+    const tz = tripTz(pd);
+    const homeTz = (Intl.DateTimeFormat().resolvedOptions().timeZone) || "America/Chicago";
+    let shift = 0, tzLabel = "";
+    if (tz) {
+      const a = tzOffsetMin(tz, pd.from), b = tzOffsetMin(homeTz, pd.from);
+      if (a != null && b != null) {
+        const diff = (a - b) / 60;
+        shift = diff > 12 ? diff - 24 : diff < -12 ? diff + 24 : diff;   // negative = body clock has to go later
+        if (diff) tzLabel = `${TRIP_TZ_NAMES[tz] || tz.split("/").pop().replace(/_/g, " ")} is ${Math.abs(diff)}h ${diff > 0 ? "ahead" : "behind"}`;
+      }
+    }
+    const city = TRIP_TZ_NAMES[tz] || "your destination";
+    const steps = [];
+    if (Math.abs(shift) >= 3 && len >= 3) {
+      const later = shift < 0;
+      const nights = [3, 2, 1].map(i => {
+        const d = addDaysStr(pd.from, -i), mins = 30 * (4 - i);
+        return { d, mins, min: usualLightsOut(d) + (later ? mins : -mins), usual: usualLightsOut(d) };
+      });
+      const tonight = nights.find(n => n.d === todayStr);
+      steps.push({ from: nights[0].d, to: nights[2].d, when: "BEFORE YOU GO", nowWhen: "TONIGHT", beds: nights,
+        text: tonight ? (later ? `Lights out ${fmtNightClock(tonight.min)}, sleep in ${tonight.mins} min` : `Lights out ${fmtNightClock(tonight.min)}, up ${tonight.mins} min earlier`)
+          : `Lights out 30 min ${later ? "later" : "earlier"} each night: ${nights.map(n => fmtNightClock(n.min)).join(" → ")}`,
+        why: `${later ? "Sleep in" : "Get up earlier"} by the same amount so you don't lose sleep. Shifting a little before you go means fewer rough nights there.` });
+      steps.push({ from: pd.from, to: pd.from, when: "ON THE FLIGHT", text: `Sleep when it's night in ${city}`, why: `Set your watch to ${city} time when you board.` });
+      steps.push({ from: addDaysStr(pd.from, 1), to: addDaysStr(pd.from, 3), when: "FIRST 3 DAYS",
+        text: later ? "Get outside in the late afternoon; nap 20 min max" : "Get outside in the morning; nap 20 min max",
+        why: later ? "Late-afternoon daylight helps your body clock shift later." : "Morning daylight helps your body clock shift earlier." });
+      const back = Math.round(Math.abs(shift) / (later ? 1 : 1.5));
+      steps.push({ from: pd.to, to: addDaysStr(pd.to, Math.max(3, Math.min(back, 10))), when: "BACK HOME",
+        text: later ? "Morning daylight, usual lights out from night one" : "Late-afternoon daylight, usual lights out from night one",
+        why: `Coming back ${later ? "is the harder direction" : "is easier"}: expect about ${back} days to feel normal. Habits restart the day after you land.` });
+    } else if (Math.abs(shift) >= 3) {
+      steps.push({ from: pd.from, to: pd.to, when: "WHILE AWAY", text: "Stay on home time", why: "For trips under 2 days, keeping your home sleep schedule beats adjusting." });
+    } else if (len >= 2) {
+      steps.push({ from: pd.to, to: pd.to, when: "LAST NIGHT", nowWhen: "TONIGHT", text: "Usual lights out, even if you're wired", why: "Trips run late. Protecting the first night back keeps the next day from slipping." });
+      steps.push({ from: addDaysStr(pd.to, 1), to: addDaysStr(pd.to, 1), when: "NEXT DAY", nowWhen: "TODAY", text: "Routine is back on; it's fine to ease in", why: "Easing in beats skipping it entirely." });
+    } else {
+      steps.push({ from: pd.from, to: pd.from, when: "THAT NIGHT", nowWhen: "TONIGHT", text: "Keep your usual lights out", why: "Nothing else to plan." });
+    }
+    const cur = steps.find(st => todayStr <= st.to) || null;
+    return { tz, tzLabel, shift, steps, cur, until: steps.length ? steps[steps.length - 1].to : pd.to };
+  }
+  // a night with a bedtime change from a trip plan (drawn in the evening schedule)
+  function tripBedtimeOn(ds) {
+    for (const pd of awayData().periods) {
+      if (pd.from > addDaysStr(ds, 4) || pd.to < ds) continue;
+      const st = tripPlan(pd).steps.find(x => x.beds && x.beds.some(b => b.d === ds));
+      if (st) return { pd, bed: st.beds.find(b => b.d === ds) };
+    }
+    return null;
+  }
+
+  // a night is away when you went to sleep away and woke up away (the night home after a trip counts)
+  function awayNight(n) {
+    const a = awayOn(addDaysStr(n.d, -1)), b = awayOn(n.d);
+    return a && b && !a.keepSleep ? a : null;
+  }
+  function homeNights(list) { return (list || []).filter(n => !awayNight(n)); }
+  // wake date d: the night before it is away, or its bedtime is being shifted for a trip
+  function nightTaken(d) { return (awayOn(addDaysStr(d, -1)) && awayOn(d)) || tripBedtimeOn(addDaysStr(d, -1)); }
+  function mergeAwayRanges(x, y) {
+    const by = {};
+    (x || []).concat(y || []).forEach(r => { if (r && r.id && (!by[r.id] || (r.mtime || 0) >= (by[r.id].mtime || 0))) by[r.id] = r; });
+    return Object.values(by);
+  }
+
+  // ---------- Habit days (from routine checkoffs) ----------
+  const GYM_RE = /\bgym\b|workout|\blift/i;
+  const DEVO_RE = /bible|devotion|reflection|quiet time|\bpray|scripture|daily reading/i;
+  function habitStepsOn(ds) {
+    if (ds === todayStr) {
+      const { preset } = todaysRoutinePreset();
+      return preset && startedToday(preset) ? preset.steps.filter(st => st.done).map(st => st.text) : [];
+    }
+    const out = [];
+    (state.rampLog || []).filter(e => e.date === ds).forEach(e => e.steps.forEach(st => out.push(st.text)));
+    return out;
+  }
+  function habitStepDone(ds, re) { return habitStepsOn(ds).some(t => re.test(t || "")); }
+  function gymPlannedOn(ds) {
+    if (routineOffReason(ds)) return false;
+    try { return Boolean(autoSelectRampForDate(ds).gym); } catch (e) { return false; }
+  }
+  // done | partial | missed | off | pending
+  function routineDayStatus(ds) {
+    const run = (state.rampLog || []).find(e => e.date === ds), end = (state.rampEnds || []).find(e => e.date === ds);
+    if (ds === todayStr) {
+      const { preset } = todaysRoutinePreset();
+      if (end || (preset && endedToday(preset))) return "partial";
+      if (preset && startedToday(preset) && preset.steps.length && preset.steps.every(st => st.done)) return "done";
+      return routineOffReason(ds) ? "off" : "pending";
+    }
+    if (run && !run.endedEarly && !end) return "done";
+    if (run || end) return "partial";
+    return routineOffReason(ds) ? "off" : "missed";
+  }
+  function habitDay(ds) {
+    const routine = routineDayStatus(ds);
+    const pend = ds === todayStr;
+    const gymDone = habitStepDone(ds, GYM_RE), devoDone = habitStepDone(ds, DEVO_RE);
+    if (awayOn(ds)) return { d: ds, away: true, routine: routine === "done" ? "done" : "away", gym: gymDone ? "done" : "away", devo: devoDone ? "done" : "away" };
+    const gym = gymDone ? "done" : !gymPlannedOn(ds) ? "off" : pend ? "pending" : "missed";
+    const devo = devoDone ? "done" : routine === "off" ? "off" : pend ? "pending" : "missed";
+    return { d: ds, routine, gym, devo };
+  }
+
+  // rolling: the last 7 days up to yesterday (for the Habits tab), instead of last Monday-Sunday
+  function buildWeeklyReview(opt = {}) {
+    const rolling = Boolean(opt.rolling);
     const thisWeek = reviewMonday(todayStr);
-    if (reviewSeenWeek() >= thisWeek) return null;
-    const from = addDaysStr(thisWeek, -7), to = addDaysStr(thisWeek, -1);
-    const prevFrom = addDaysStr(thisWeek, -14), prevTo = addDaysStr(thisWeek, -8);
+    if (!rolling && reviewSeenWeek() >= thisWeek) return null;
+    const end = rolling ? todayStr : thisWeek;
+    const from = addDaysStr(end, -7), to = addDaysStr(end, -1);
+    const prevFrom = addDaysStr(end, -14), prevTo = addDaysStr(end, -8);
     const inRange = (d, x, y) => d >= x && d <= y;
     const days = Array.from({ length: 7 }, (_, i) => addDaysStr(from, i));
     const sleepLog = state.sleepLog || [];
@@ -3357,12 +3657,20 @@
     sleepLog.slice(-60).forEach(n => { offCount[n.o] = (offCount[n.o] || 0) + 1; });
     const homeOff = Object.keys(offCount).sort((x, y) => offCount[y] - offCount[x])[0];
     const nightsIn = (x, y) => sleepLog.filter(n => inRange(n.d, x, y));
-    const wkNights = nightsIn(from, to), prevNights = nightsIn(prevFrom, prevTo);
+    // nights and days away (trips, retreats) don't count
+    const wkAll = nightsIn(from, to);
+    const wkNights = homeNights(wkAll), prevNights = homeNights(nightsIn(prevFrom, prevTo));
+    const awayNightCount = wkAll.length - wkNights.length;
+    const awayDays = days.filter(d => awayOn(d));
+    const awayWeek = awayDays.length >= 4;
+    const awayName = awayDays.length ? awayOn(awayDays[0]).name : "";
+    const homeNightSlots = days.filter(d => !(awayOn(addDaysStr(d, -1)) && awayOn(d))).length;
     const nightBy = Object.fromEntries(wkNights.map(n => [n.d, n]));
     const flightWeek = visibleEvents().some(e => inRange(e.date, from, to) && /\b(flight|fly|KE\s?\d{2,4}|airport)\b|✈/i.test(e.title || ""));
     const travel = flightWeek || wkNights.some(n => homeOff && n.o && n.o !== homeOff);
     const avg = arr => arr.reduce((x, y) => x + y, 0) / arr.length;
-    const sleepAvg = wkNights.length >= 4 ? avg(wkNights.map(n => n.m)) : null;
+    const minNights = awayNightCount ? Math.max(2, Math.min(4, 7 - awayNightCount)) : 4;
+    const sleepAvg = wkNights.length >= minNights ? avg(wkNights.map(n => n.m)) : null;
     const prevSleepAvg = prevNights.length >= 4 ? avg(prevNights.map(n => n.m)) : null;
 
     // routine, day by day
@@ -3398,7 +3706,7 @@
     const dueAhead = state.tasks.filter(t => !t.done && t.due && inRange(t.due, todayStr, nextTo));
     const socialDays = [...new Set(visibleEvents().filter(e => inRange(e.date, todayStr, nextTo) && isSocialEvent(e)).map(e => e.date))].sort();
     const ends3 = (state.rampEnds || []).filter(e => inRange(e.date, addDaysStr(from, -14), to));
-    if (!runs.length && !done.length && !ends3.some(e => inRange(e.date, from, to)) && !wkNights.length) return { thisWeek, empty: true };
+    if (!rolling && !runs.length && !done.length && !ends3.some(e => inRange(e.date, from, to)) && !wkNights.length) return { thisWeek, empty: true };
 
     // ---- patterns: each one says what happened and what to try, with a way to check it next week
     const P = [];
@@ -3413,15 +3721,32 @@
       if (good.length >= 2 && short.length >= 2 && rate(good) - rate(short) >= 0.4) {
         // the same mornings this week (wake dates), and the nights before them
         const offs = [...new Set(short.map(p => (parseDateStr(p.d).getDay() + 6) % 7))].sort();
-        const wakeDates = offs.map(o => addDaysStr(thisWeek, o));
-        const by = Math.min(...wakeDates.map(asleepTargetFor));
+        let wakeDates = offs.map(o => addDaysStr(thisWeek, o)).filter(d => !nightTaken(d));
+        if (!wakeDates.length) wakeDates = Array.from({ length: 7 }, (_, i) => addDaysStr(thisWeek, i)).filter(d => d > todayStr && !nightTaken(d)).slice(0, 2);
+        const by = wakeDates.length ? Math.min(...wakeDates.map(asleepTargetFor)) : asleepTargetFor(thisWeek);
         const names = wakeDates.map(d => DOW_LONG[parseDateStr(addDaysStr(d, -1)).getDay()]);
+        if (wakeDates.length)
         P.push({ kind: "asleepBy", score: 100, tag: "SLEEP → ROUTINE", title: "Short nights cost you the morning",
           what: `After 7h+ of sleep you finished the routine ${good.filter(p => p.ok).length} of ${good.length} times. After under 6h, ${short.filter(p => p.ok).length} of ${short.length}.`,
           bars: pairs.map(p => ({ label: DOW_SHORT[parseDateStr(p.d).getDay()], m: p.n.m, ok: p.ok })),
           tryText: `Be asleep by ${fmtNightClock(by)} on ${joinWords(names)} night${names.length > 1 ? "s" : ""}`,
           why: `Those were your short nights, and the mornings after were the ones you didn't finish.`,
           check: { type: "asleepBy", nights: wakeDates, by } });
+      }
+      // sleep -> gym
+      {
+        const gp = days.filter(d => d < todayStr && gymPlannedOn(d) && nightBy[d]).map(d => ({ d, n: nightBy[d], ok: habitStepDone(d, GYM_RE) }));
+        const g7 = gp.filter(p => p.n.m >= 420), g6 = gp.filter(p => p.n.m < 360);
+        const r = a => a.filter(p => p.ok).length / a.length;
+        if (g7.length >= 2 && g6.length >= 2 && r(g7) - r(g6) >= 0.4) {
+          const gymDays = Array.from({ length: 7 }, (_, i) => addDaysStr(thisWeek, i)).filter(d => gymPlannedOn(d) && !nightTaken(d));
+          const by = gymDays.length ? Math.min(...gymDays.map(asleepTargetFor)) : asleepTargetFor(thisWeek);
+          if (gymDays.length) P.push({ kind: "asleepBy", score: 95, tag: "SLEEP → GYM", title: "Gym slips after short nights",
+            what: `You made ${g7.filter(p => p.ok).length} of ${g7.length} planned gym days after 7h+ of sleep, but ${g6.filter(p => p.ok).length} of ${g6.length} after under 6h.`,
+            tryText: `Be asleep by ${fmtNightClock(by)} the night before gym days`,
+            why: `Your gym days held up after full nights and slipped after short ones.`,
+            check: { type: "asleepBy", nights: gymDays, by } });
+        }
       }
       if (sleepAvg != null && sleepAvg < 420) {
         const under6 = wkNights.filter(n => n.m < 360).length;
@@ -3505,7 +3830,7 @@
     }
     // sleep data stopped coming in
     const lastNight = sleepLog.length ? sleepLog[sleepLog.length - 1].d : "";
-    if (connected && lastNight < addDaysStr(todayStr, -3)) {
+    if (connected && lastNight < addDaysStr(todayStr, -3) && ![1, 2, 3].some(k => awayOn(addDaysStr(todayStr, -k)))) {
       P.push({ kind: "nodata", score: 90, tag: "SLEEP DATA", title: "Sleep data stopped coming in",
         what: `The last night received was ${DOW_LONG[parseDateStr(lastNight).getDay()]}, ${lastNight.slice(5).replace("-", "/")}.`,
         tryText: `Open Garmin Connect once in the morning so the Shortcut runs` });
@@ -3519,11 +3844,18 @@
       const c = rt.check;
       let k = null, n = null, met = false, detail = "";
       if (c.type === "asleepBy") {
-        const got = c.nights.map(d => nightBy[d]).filter(Boolean);
-        k = got.filter(x => onset(x) <= c.by + 15).length; n = c.nights.length;
-        met = got.length > 0 && k === got.length; detail = got.length ? `${k} of ${n}` : "no sleep data";
-      } else if (c.type === "nights7") { k = wkNights.filter(x => x.m >= 420).length; met = k >= c.need; detail = `${k} of ${c.need} nights`; }
-      else if (c.type === "window") { k = wkNights.filter(x => onset(x) >= c.lo - 15 && onset(x) <= c.hi + 15).length; met = k >= c.need; detail = `${k} of ${c.need} nights`; }
+        const home = c.nights.filter(d => !nightTaken(d));
+        const got = home.map(d => nightBy[d]).filter(Boolean);
+        k = got.filter(x => onset(x) <= c.by + 15).length; n = home.length;
+        met = got.length > 0 && k === got.length;
+        detail = !home.length ? "away those nights" : got.length ? `${k} of ${n}${home.length < c.nights.length ? " home" : ""} night${n > 1 ? "s" : ""}` : "no sleep data";
+      } else if (c.type === "nights7") {
+        const need = Math.min(c.need, homeNightSlots); k = wkNights.filter(x => x.m >= 420).length; met = need > 0 && k >= need;
+        detail = `${k} of ${need}${need < c.need ? " home" : ""} nights`;
+      } else if (c.type === "window") {
+        const need = Math.min(c.need, homeNightSlots); k = wkNights.filter(x => onset(x) >= c.lo - 15 && onset(x) <= c.hi + 15).length; met = need > 0 && k >= need;
+        detail = `${k} of ${need}${need < c.need ? " home" : ""} nights`;
+      }
       else if (c.type === "jetlag") {
         const we = wkNights.filter(x => [0, 6].includes(parseDateStr(x.d).getDay())), wd = wkNights.filter(x => ![0, 6].includes(parseDateStr(x.d).getDay()));
         if (we.length && wd.length) { const df = avg(we.map(mid)) - avg(wd.map(mid)); met = df < 60; detail = met ? "kept it" : `${fmtDiff(df)} later`; } else detail = "not enough nights";
@@ -3532,17 +3864,29 @@
           const lo = visibleEvents().find(e => e.date === addDaysStr(x.d, -1) && !e.allDay && /^lights[\s-]?out\b/i.test(String(e.title || "").trim()));
           return lo ? onset(x) - nightClock(lo.start) : null;
         }).filter(v => v != null);
-        k = g.filter(v => v <= c.max).length; met = k >= c.need; detail = `${k} of ${c.need} nights`;
-      } else if (c.type === "onTime") { k = judged.filter(x => x.ok).length; met = k >= c.need; detail = `${k} of ${c.need} days`; }
+        const need = Math.min(c.need, homeNightSlots); k = g.filter(v => v <= c.max).length; met = need > 0 && k >= need; detail = `${k} of ${need} nights`;
+      } else if (c.type === "onTime") {
+        const need = Math.min(c.need, considered.length); k = judged.filter(x => x.ok).length; met = need > 0 && k >= need;
+        detail = `${k} of ${need}${need < c.need ? " home" : ""} days`;
+      }
       else if (c.type === "skip") {
         k = (state.rampEnds || []).filter(e => inRange(e.date, from, to) && (e.skipped || []).includes(c.step)).length;
         met = k <= c.max; detail = k ? `skipped ${k}×` : "not skipped";
       }
       lastTry = { text: rt.text, detail, met, kind: rt.kind };
     }
-    const pick = travel ? P.find(p => p.tag === "ROUTINE" && p.check) : P.find(p => p.check);
+    const pick = awayWeek ? null : travel ? P.find(p => p.tag === "ROUTINE" && p.check) : P.find(p => p.check);
     let suggestion = null;
-    if (pick) {
+    if (awayWeek) {
+      // nothing to grade: keep last week's try going for a full week at home
+      if (rt && rt.week === from && rt.check) {
+        const c = JSON.parse(JSON.stringify(rt.check));
+        if (c.nights) c.nights = c.nights.map(d => addDaysStr(d, 7));
+        suggestion = { lead: "Carrying over: ", text: rt.text, kind: rt.kind, check: c,
+          why: lastTry && !/away/.test(lastTry.detail) ? `You got ${lastTry.detail}. Give it a full week.` : "Give it a full week at home." };
+        lastTry = null;
+      } else suggestion = { lead: "", text: "Nothing new this week. Settle back in.", why: "", kind: "away" };
+    } else if (pick) {
       let lead = "This week: ";
       if (lastTry && lastTry.kind === pick.kind) lead = lastTry.met ? "Keep it up: " : "Try again: ";
       suggestion = { lead, text: pick.tryText, why: pick.why, kind: pick.kind, check: pick.check };
@@ -3554,7 +3898,8 @@
     const sd = sleepAvg != null && prevSleepAvg != null ? (sleepAvg - prevSleepAvg >= 10 ? 1 : prevSleepAvg - sleepAvg >= 10 ? -1 : 0) : null;
     const rd = prevConsidered.length ? Math.sign(finished - prevFinished) : null;
     let headline = "Here's how last week went.";
-    if (travel) headline = "Travel week. Sleep tips are paused.";
+    if (awayWeek) headline = `Away most of the week (${awayName}). Nothing to grade.`;
+    else if (travel) headline = "Travel week. Sleep tips are paused.";
     else if (sd === 1 && rd === 1) headline = "Better sleep than the week before, and the routine followed it.";
     else if (sd === -1 && rd === -1) headline = "Less sleep than the week before, and the mornings felt it.";
     else if (sd === 1) headline = "More sleep than the week before.";
@@ -3565,16 +3910,16 @@
 
     const tiles = [];
     if (!connected) tiles.push({ label: "Sleep", value: "—", note: "not connected", tone: "" });
-    else if (sleepAvg == null) tiles.push({ label: "Sleep", value: "—", note: `${wkNights.length} of 7 nights tracked`, tone: "" });
+    else if (sleepAvg == null) tiles.push({ label: "Sleep", value: "—", note: awayNightCount ? `${wkNights.length} home nights` : `${wkNights.length} of 7 nights tracked`, tone: "" });
     else {
       const d = prevSleepAvg != null ? Math.round(sleepAvg - prevSleepAvg) : null;
       tiles.push({ label: "Sleep", value: minsShort(Math.round(sleepAvg)),
-        note: travel ? "travel week" : (d != null && Math.abs(d) >= 5 ? `${d > 0 ? "↑" : "↓"} ${minsShort(Math.abs(d))} · ` : "") + "goal 7h",
+        note: awayNightCount ? `${wkNights.length} home nights` : travel ? "travel week" : (d != null && Math.abs(d) >= 5 ? `${d > 0 ? "↑" : "↓"} ${minsShort(Math.abs(d))} · ` : "") + "goal 7h",
         tone: travel || d == null || Math.abs(d) < 5 ? (sleepAvg >= 420 ? "up" : "") : d > 0 ? "up" : "dn" });
     }
     const fd = prevConsidered.length ? finished - prevFinished : null;
     tiles.push({ label: "Routine", value: considered.length ? `${finished} of ${considered.length}` : "—",
-      note: (fd ? `${fd > 0 ? "↑" : "↓"} ${Math.abs(fd)}` : "") + (avgRun ? `${fd ? " · " : ""}~${minsShort(avgRun)}` : ""),
+      note: awayDays.length ? "home days" : (fd ? `${fd > 0 ? "↑" : "↓"} ${Math.abs(fd)}` : "") + (avgRun ? `${fd ? " · " : ""}~${minsShort(avgRun)}` : ""),
       tone: fd > 0 ? "up" : fd < 0 ? "dn" : "" });
     tiles.push({ label: "Tasks", value: `${done.length} done`, note: overdue.length ? `${overdue.length} overdue` : "none overdue", tone: overdue.length ? "dn" : "up" });
 
@@ -3582,8 +3927,296 @@
       title: `${dueAhead.length} task${dueAhead.length === 1 ? "" : "s"} due` + (socialDays.length ? ` · ${socialDays.length} social night${socialDays.length > 1 ? "s" : ""} (${socialDays.map(d => DOW_SHORT[parseDateStr(d).getDay()]).join(", ")})` : ""),
       what: overdue.length ? `Oldest overdue: ${overdue[0].title}.` : ""
     };
-    const source = connected ? `Sleep from Garmin via Apple Health · ${wkNights.length} of 7 nights tracked` : "Sleep isn't connected yet. See Settings → Sleep data.";
+    const source = connected ? `Sleep from Garmin via Apple Health · ${wkNights.length} of 7 nights tracked${awayNightCount ? ` · ${awayNightCount} away, not counted` : ""}` : "Sleep isn't connected yet. See Settings → Sleep data.";
     return { thisWeek, headline, tiles, suggestion, lastTry, patterns: P.slice(0, 3), pickKind: pick && pick.kind, ahead, source };
+  }
+
+  // ---------- Habits tab ----------
+  function tryProgress(rt) {
+    const c = rt.check || {};
+    const nightBy = Object.fromEntries((state.sleepLog || []).map(n => [n.d, n]));
+    const onset = n => nightClock(n.s.slice(11, 16));
+    const weekDays = Array.from({ length: 7 }, (_, i) => addDaysStr(rt.week, i)).filter(d => d <= todayStr);
+    const pills = [];
+    if (c.type === "asleepBy") {
+      (c.nights || []).forEach(d => {
+        const name = DOW_SHORT[parseDateStr(addDaysStr(d, -1)).getDay()];
+        const n = nightBy[d];
+        const aw = awayOn(addDaysStr(d, -1)) && awayOn(d);
+        if (aw && !aw.keepSleep) pills.push({ text: `${name} · away`, tone: "aw" });
+        else if (tripBedtimeOn(addDaysStr(d, -1))) pills.push({ text: `${name} · trip prep`, tone: "aw" });
+        else if (n) pills.push({ text: `${name} · ${fmtNightClock(onset(n))}`, tone: onset(n) <= c.by + 15 ? "ok" : "no" });
+        else if (d > todayStr || (d === addDaysStr(todayStr, 1))) pills.push({ text: `${name} · ${d === addDaysStr(todayStr, 1) ? "tonight" : "upcoming"}`, tone: "" });
+        else pills.push({ text: `${name} · no data yet`, tone: "" });
+      });
+      return pills;
+    }
+    const all = weekDays.map(d => nightBy[d]).filter(Boolean);
+    const nights = homeNights(all);
+    const awayN = Array.from({ length: 7 }, (_, i) => addDaysStr(rt.week, i)).filter(d => awayOn(addDaysStr(d, -1)) && awayOn(d)).length;
+    const needH = Math.max(0, Math.min(c.need || 0, 7 - awayN));
+    let k = null, label = "";
+    if (c.type === "nights7") { k = nights.filter(n => n.m >= 420).length; label = `${k} of ${needH}${needH < c.need ? " home" : ""} nights so far`; }
+    else if (c.type === "window") { k = nights.filter(n => onset(n) >= c.lo - 15 && onset(n) <= c.hi + 15).length; label = `${k} of ${needH}${needH < c.need ? " home" : ""} nights so far`; }
+    else if (c.type === "gap") { label = "Counted in Monday's review"; }
+    else if (c.type === "jetlag") { label = "Checked after the weekend"; }
+    else if (c.type === "onTime") {
+      k = (state.rampLog || []).filter(e => weekDays.includes(e.date) && e.startedAt && state.presets[e.preset] && state.presets[e.preset].launchTime &&
+        (new Date(e.startedAt).getHours() * 60 + new Date(e.startedAt).getMinutes()) <= toMins(state.presets[e.preset].launchTime) + 10).length;
+      label = `${k} of ${c.need} days so far`;
+    } else if (c.type === "skip") {
+      k = (state.rampEnds || []).filter(e => weekDays.includes(e.date) && (e.skipped || []).includes(c.step)).length;
+      label = k ? `Skipped ${k}× so far` : "Not skipped so far";
+      return [{ text: label, tone: k > (c.max || 0) ? "no" : "ok" }];
+    }
+    if (label) pills.push({ text: label, tone: k != null && needH && k >= needH ? "ok" : "" });
+    if (awayN && ["nights7", "window"].includes(c.type)) pills.push({ text: `${awayN} night${awayN > 1 ? "s" : ""} away, not counted`, tone: "aw" });
+    return pills;
+  }
+
+  let tripOpen = false;
+  let awayForm = null; // { key, id, from, to, name, routineOff, keepSleep, source }
+  function fmtShortDate(ds) { return parseDateStr(ds).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" }); }
+  function renderAwayBar(mount, el) {
+    const ad = awayData();
+    const now = awayOn(todayStr);
+    const soon = !now && ad.periods.find(pd => pd.from > todayStr && pd.from <= addDaysStr(todayStr, 14));
+    const back = !now && !soon && ad.periods.find(pd => pd.to < todayStr && tripPlan(pd).until >= todayStr);
+    const pd = now || soon || back;
+    if (awayForm) {
+      const f = awayForm;
+      const box = el("div", "hb-card hb-away-form");
+      box.appendChild(el("div", "hb-t", f.key ? "Edit away dates" : "I'm away"));
+      const row = (label, input) => { const r = el("label", "hb-frow"); r.append(el("span", "", label), input); box.appendChild(r); return input; };
+      const inp = (type, val) => { const i = document.createElement("input"); i.type = type; i.value = val || ""; return i; };
+      const fromI = row("From", inp("date", f.from)), toI = row("To", inp("date", f.to)), nameI = row("Name (optional)", inp("text", f.name));
+      nameI.placeholder = "Retreat, trip…";
+      const tzS = document.createElement("select");
+      [["", "Guess from the name"], ["none", "No time change"]].concat(TRIP_TZ.map(x => [x[1], TRIP_TZ_NAMES[x[1]]])).forEach(([v, t]) => {
+        const o = document.createElement("option"); o.value = v; o.textContent = t; tzS.appendChild(o);
+      });
+      tzS.value = f.tz || "";
+      row("Time zone", tzS);
+      box.appendChild(el("div", "hb-lbl", "WHILE AWAY"));
+      const chips = el("div", "hb-chips");
+      const chip = (label, on, fixed) => { const c = el("button", "hb-chip" + (on ? " on" : ""), label); c.type = "button"; if (!fixed) c.onclick = () => c.classList.toggle("on"); else c.disabled = true; chips.appendChild(c); return c; };
+      chip("Pause habits", true, true);
+      const rc = chip("Routine off", f.routineOff !== false), kc = chip("Keep tracking sleep", Boolean(f.keepSleep));
+      box.appendChild(chips);
+      const btns = el("div", "hb-fbtns");
+      const save = el("button", "hb-save", "Save"); save.type = "button";
+      save.onclick = () => {
+        const from = fromI.value, to = toI.value || fromI.value;
+        if (!from) { toast("Pick a start date"); return; }
+        const r = { id: f.id || ("aw_" + Date.now().toString(36)), from: from <= to ? from : to, to: from <= to ? to : from, name: nameI.value.trim(),
+          routineOff: rc.classList.contains("on"), keepSleep: kc.classList.contains("on"), tz: tzS.value || "", mtime: Date.now() };
+        state.awayRanges = (state.awayRanges || []).filter(x => x.id !== r.id).concat([r]);
+        if (f.source === "calendar") state.awayIgnored = Object.assign({}, state.awayIgnored || {}, { [f.key]: Date.now() });
+        awayForm = null; saveState(); markCloudDirty(); renderAll(); toast("Away dates saved");
+      };
+      btns.appendChild(save);
+      if (f.key) {
+        const del = el("button", "hb-del", f.source === "calendar" ? "I'm not away" : "Delete"); del.type = "button";
+        del.onclick = () => {
+          if (f.source === "calendar") state.awayIgnored = Object.assign({}, state.awayIgnored || {}, { [f.key]: Date.now() });
+          else state.awayRanges = (state.awayRanges || []).map(x => x.id === f.id ? Object.assign({}, x, { deleted: true, mtime: Date.now() }) : x);
+          awayForm = null; saveState(); markCloudDirty(); renderAll();
+        };
+        btns.appendChild(del);
+      }
+      const cancel = el("button", "hb-cancel", "Cancel"); cancel.type = "button";
+      cancel.onclick = () => { awayForm = null; renderHabitsView(); };
+      btns.appendChild(cancel);
+      box.appendChild(btns);
+      if (f.source === "calendar") box.appendChild(el("div", "hb-empty", "Found on your calendar. Saving here keeps your version instead.")).style.cssText = "font-size:11.5px;margin-top:8px";
+      else box.appendChild(el("div", "hb-empty", "Calendar events with “retreat”, “trip”, “vacation”, “conference” or a flight do this automatically.")).style.cssText = "font-size:11.5px;margin-top:8px";
+      mount.appendChild(box);
+      return;
+    }
+    if (pd) {
+      const plan = tripPlan(pd);
+      const bar = el("div", "hb-away" + (tripOpen ? " open" : ""));
+      const top = el("div", "hb-away-top");
+      const txt = el("div");
+      const status = now ? "Away" : soon ? "Away soon" : "Back from";
+      txt.append(el("b", "", `${status} · ${pd.name}`),
+        el("small", "", `${pd.from === pd.to ? fmtShortDate(pd.from) : `${fmtShortDate(pd.from)} – ${fmtShortDate(pd.to)}`}${back ? "" : ` · habits paused${pd.routineOff ? ", routine off" : ""}`}${plan.tzLabel ? ` · ${plan.tzLabel}` : ""}`));
+      const ed = el("button", "hb-away-btn", "Edit"); ed.type = "button";
+      ed.onclick = (e) => { e.stopPropagation(); awayForm = Object.assign({}, pd); renderHabitsView(); };
+      top.append(txt, ed);
+      bar.appendChild(top);
+      if (plan.cur) {
+        const inNow = todayStr >= plan.cur.from;
+        const nowRow = el("div", "hb-trip-now");
+        nowRow.append(el("i", "", inNow ? (plan.cur.nowWhen || plan.cur.when) : `${plan.cur.when} · ${fmtShortDate(plan.cur.from).replace(/^\w+, /, "")}`), document.createTextNode(plan.cur.text));
+        bar.appendChild(nowRow);
+        if (plan.steps.length > 1 || plan.cur.why) {
+          const more = el("div", "hb-trip-more");
+          plan.steps.forEach(st => {
+            const r = el("div", "hb-trip-step" + (st === plan.cur ? " cur" : "") + (st.to < todayStr ? " past" : ""));
+            const w = el("div", "w", st === plan.cur && inNow ? (st.nowWhen || st.when) : st.when);
+            const t = el("div", "t", st.text); t.appendChild(el("span", "", st.why));
+            r.append(w, t);
+            more.appendChild(r);
+          });
+          bar.appendChild(more);
+          const tg = el("div", "hb-trip-tg", tripOpen ? "Hide plan ▴" : "Full plan ▾");
+          bar.appendChild(tg);
+          bar.onclick = () => { tripOpen = !tripOpen; bar.classList.toggle("open", tripOpen); tg.textContent = tripOpen ? "Hide plan ▴" : "Full plan ▾"; };
+        }
+      }
+      mount.appendChild(bar);
+    }
+  }
+
+  function renderTripsList(mount, el) {
+    const c = el("div", "hb-card");
+    c.appendChild(el("div", "hb-lbl", "UPCOMING TRIPS"));
+    const list = awayData().periods.filter(pd => pd.to >= todayStr);
+    if (!list.length) c.appendChild(el("div", "hb-empty", "None found. Calendar events with “retreat”, “trip”, “vacation”, “conference” or a flight show up here."));
+    list.forEach(pd => {
+      const r = el("div", "hb-trip-row");
+      const t = el("div");
+      const plan = tripPlan(pd);
+      t.append(el("b", "", pd.name), el("small", "", `${pd.from === pd.to ? fmtShortDate(pd.from) : `${fmtShortDate(pd.from)} – ${fmtShortDate(pd.to)}`}${plan.tzLabel ? ` · ${plan.tzLabel}` : ""}${pd.source === "calendar" ? " · from calendar" : ""}`));
+      const b = el("button", "hb-away-btn", "Edit"); b.type = "button";
+      b.onclick = () => { awayForm = Object.assign({}, pd); renderHabitsView(); const m = $("habitsMount"); if (m && m.scrollIntoView) m.scrollIntoView({ block: "start" }); };
+      r.append(t, b);
+      c.appendChild(r);
+    });
+    const add = el("button", "hb-away-btn hb-trip-add", "+ Add a trip"); add.type = "button";
+    add.onclick = () => { awayForm = { from: todayStr, to: addDaysStr(todayStr, 2), name: "", routineOff: true, keepSleep: false, tz: "" }; renderHabitsView(); const m = $("habitsMount"); if (m && m.scrollIntoView) m.scrollIntoView({ block: "start" }); };
+    c.appendChild(add);
+    mount.appendChild(c);
+  }
+
+  function renderHabitsView() {
+    const mount = $("habitsMount");
+    if (!mount) return;
+    mount.innerHTML = "";
+    const el = (tag, cls, text) => { const x = document.createElement(tag); if (cls) x.className = cls; if (text != null) x.textContent = text; return x; };
+    const card = (cls) => { const c = el("div", "hb-card" + (cls ? " " + cls : "")); mount.appendChild(c); return c; };
+    renderWeeklyReview(mount);
+    renderAwayBar(mount, el);
+
+    // this week's try
+    const thisWeek = reviewMonday(todayStr);
+    const rt = state.reviewTry && state.reviewTry.week === thisWeek ? state.reviewTry : null;
+    const tc = card(rt ? "try" : "");
+    tc.appendChild(el("div", "hb-lbl", "THIS WEEK'S TRY"));
+    if (rt) {
+      const t = el("div", "hb-t");
+      const m = String(rt.text).match(/^(.*?\d{1,2}:\d{2}\s?[AP]M)(.*)$/);
+      if (m) { t.append(el("span", "lead", m[1]), document.createTextNode(m[2])); } else t.textContent = rt.text;
+      tc.appendChild(t);
+      const pw = el("div", "hb-pills");
+      tryProgress(rt).forEach(p => pw.appendChild(el("span", "hb-pill " + p.tone, p.text)));
+      tc.appendChild(pw);
+    } else tc.appendChild(el("div", "hb-empty", "Your Monday review picks one thing to try each week. It shows up here so you can check it off as the week goes."));
+
+    // two-week habit grid
+    const gc = card();
+    gc.appendChild(el("div", "hb-lbl", "LAST 2 WEEKS"));
+    const grid = el("div", "hb-grid");
+    const days = Array.from({ length: 14 }, (_, i) => addDaysStr(todayStr, i - 13));
+    const hd = days.map(habitDay);
+    grid.appendChild(el("div", ""));
+    days.forEach(d => { const h = el("div", "hd" + (d === todayStr ? " today" : "") + (awayOn(d) ? " aw" : ""), "SMTWTFS"[parseDateStr(d).getDay()]); if (awayOn(d)) h.title = `Away: ${awayOn(d).name}`; grid.appendChild(h); });
+    grid.appendChild(el("div", ""));
+    const rest = splitList(rules().gymRestDays).map(x => x.slice(0, 3).toLowerCase());
+    const gymDaysLabel = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].filter(x => !rest.includes(x.toLowerCase())).join(" ");
+    const rows = [
+      { key: "routine", name: "Routine", sub: "planned days" },
+      { key: "gym", name: "Gym", sub: gymDaysLabel || "planned days" },
+      { key: "devo", name: "Devotional", sub: "daily" }];
+    rows.forEach((r, i) => {
+      if (i) grid.appendChild(el("div", "sep"));
+      const nm = el("div", "nm", r.name); nm.appendChild(el("small", "", r.sub)); grid.appendChild(nm);
+      hd.forEach(h => {
+        const c = el("div", "c " + h[r.key]);
+        c.title = `${h.d}: ${{ done: "done", partial: "ended early", missed: "missed", off: "not planned", pending: "today", away: "away" }[h[r.key]]}`;
+        grid.appendChild(c);
+      });
+      const doneN = hd.filter(h => h[r.key] === "done").length;
+      const denom = hd.filter(h => !["off", "pending", "away"].includes(h[r.key])).length;
+      grid.appendChild(el("div", "ct", denom ? `${doneN}/${denom}` : "—"));
+    });
+    gc.appendChild(grid);
+    const lg = el("div", "hb-legend");
+    [["var(--sage)", "done"], ["color-mix(in srgb, var(--k-free) 55%, var(--chip))", "ended early"], ["var(--k-free)", "missed"]].forEach(([c, t]) => {
+      const sp = el("span"); const i = el("i"); i.style.background = c; sp.append(i, document.createTextNode(t)); lg.appendChild(sp);
+    });
+    if (hd.some(h => h.away)) { const sa = el("span"); const ia = el("i", "hb-away-sw"); sa.append(ia, document.createTextNode("away")); lg.appendChild(sa); }
+    const sp = el("span"); const i = el("i"); i.style.border = "1px dashed var(--line)"; sp.append(i, document.createTextNode("not planned")); lg.appendChild(sp);
+    gc.appendChild(lg);
+    gc.appendChild(el("div", "hb-empty", "Counted from the steps you check off in your morning routine.")).style.cssText = "font-size:11px;margin-top:6px";
+
+    // sleep
+    const sc = card();
+    sc.appendChild(el("div", "hb-lbl", "SLEEP"));
+    const logAll = (state.sleepLog || []).filter(n => n.d >= days[0] && n.d <= todayStr);
+    const log = homeNights(logAll);
+    if (!(state.sleepLog || []).length) {
+      sc.appendChild(el("div", "hb-empty", "Not connected yet. Set up the iPhone Shortcut that sends your Garmin sleep from Apple Health."));
+    } else if (!logAll.length) {
+      sc.appendChild(el("div", "hb-empty", "No nights in the last 2 weeks yet."));
+    } else {
+      const statsOf = log.length ? log : logAll;
+      const avgM = Math.round(statsOf.reduce((x, n) => x + n.m, 0) / statsOf.length);
+      const ons = statsOf.map(n => nightClock(n.s.slice(11, 16))).sort((x, y) => x - y);
+      const med = ons[Math.floor(ons.length / 2)];
+      const st = el("div", "hb-stats");
+      [[minsShort(avgM), "average · goal 7h"], [fmtNightClock(med), "usually asleep"], [`${statsOf.filter(n => n.m >= 420).length} of ${statsOf.length}`, "nights 7h+"]].forEach(([v, n]) => {
+        const b = el("div"); b.append(el("div", "v", v), el("div", "n", n)); st.appendChild(b);
+      });
+      sc.appendChild(st);
+      // chart: one column per morning, bar from asleep to awake
+      const by = Object.fromEntries(logAll.map(n => [n.d, n]));
+      const wakeC = n => nightClock(n.s.slice(11, 16)) + sleepSpan(n);
+      let top = 22 * 60, bot = 34 * 60;
+      logAll.forEach(n => { top = Math.min(top, Math.floor((nightClock(n.s.slice(11, 16)) - 30) / 120) * 120); bot = Math.max(bot, Math.ceil((wakeC(n) + 30) / 120) * 120); });
+      const NS = "http://www.w3.org/2000/svg", W = 360, H = 150, X0 = 40, Y0 = 8;
+      const svg = document.createElementNS(NS, "svg");
+      svg.setAttribute("viewBox", `0 0 ${W} ${H + 30}`); svg.setAttribute("width", "100%");
+      svg.setAttribute("role", "img"); svg.setAttribute("aria-label", "Sleep each night for the last two weeks, drawn from time asleep to wake time");
+      const y = m => Y0 + (m - top) / (bot - top) * H;
+      const mk = (t, a, txt) => { const e = document.createElementNS(NS, t); Object.entries(a).forEach(([k, v]) => e.setAttribute(k, v)); if (txt != null) e.textContent = txt; svg.appendChild(e); return e; };
+      for (let m = top; m <= bot; m += 120) {
+        mk("line", { x1: X0, x2: W - 4, y1: y(m), y2: y(m), style: "stroke:var(--line)" });
+        mk("text", { x: X0 - 5, y: y(m) + 3.5, "text-anchor": "end", "font-size": 9.5, style: "fill:var(--muted)" }, fmtNightClock(m).replace(":00", ""));
+      }
+      const target = asleepTargetFor(addDaysStr(todayStr, 1));
+      mk("line", { x1: X0, x2: W - 4, y1: y(target), y2: y(target), "stroke-dasharray": "4 3", style: "stroke:var(--amber);stroke-width:1.2" });
+      mk("text", { x: W - 4, y: y(target) - 4, "text-anchor": "end", "font-size": 9, style: "fill:var(--amber)" }, `asleep by ${fmtNightClock(target)}`);
+      const cw = (W - 4 - X0) / days.length;
+      days.forEach((d, i) => {
+        const cx = X0 + cw * i + cw / 2, n = by[d];
+        if (n) {
+          const a = nightClock(n.s.slice(11, 16)), b = wakeC(n);
+          const aw = awayNight(n);
+          const r = mk("rect", { x: cx - cw * 0.32, y: y(a), width: cw * 0.64, height: Math.max(2, y(b) - y(a)), rx: 3, style: `fill:${aw ? "var(--away)" : n.m >= 420 ? "var(--sage)" : "var(--k-free)"}` });
+          const tt = document.createElementNS(NS, "title"); tt.textContent = `${d}: asleep ${fmtNightClock(a)}, up ${fmtNightClock(b)}, ${minsShort(n.m)}${aw ? ` (away: ${aw.name}, not counted)` : ""}`; r.appendChild(tt);
+          mk("text", { x: cx, y: Math.min(H + Y0 - 1, y(b) + 10), "text-anchor": "middle", "font-size": 8, style: "fill:var(--muted)" }, (n.m / 60).toFixed(1));
+        }
+        mk("text", { x: cx, y: H + 22, "text-anchor": "middle", "font-size": 9, style: `fill:${d === todayStr ? "var(--ink)" : "var(--muted)"};font-weight:${d === todayStr ? 700 : 400}` }, String(parseDateStr(d).getDate()));
+      });
+      sc.appendChild(svg);
+      if (logAll.length > log.length) sc.appendChild(el("div", "hb-empty", "Away nights are shown faded and left out of averages and suggestions.")).style.cssText = "font-size:11.5px;margin-top:4px";
+    }
+
+    // suggestions
+    const gcS = card();
+    gcS.appendChild(el("div", "hb-lbl", "WHAT TO WORK ON · LAST 7 DAYS"));
+    const rv = buildWeeklyReview({ rolling: true });
+    const pats = rv && !rv.empty ? rv.patterns : [];
+    if (!pats.length) gcS.appendChild(el("div", "hb-empty", "Nothing stands out right now. Keep it up."));
+    pats.forEach(p => {
+      const b = el("div", "hb-sg");
+      b.append(el("b", "", p.title), el("div", "w", p.what));
+      if (p.tryText) b.appendChild(el("div", "f", rt && p.tryText === rt.text ? "This week's try, above" : p.tryText));
+      gcS.appendChild(b);
+    });
+    renderTripsList(mount, el);
   }
 
   let reviewOpen = false;
@@ -3591,6 +4224,11 @@
     const rv = buildWeeklyReview();
     if (!rv) return;
     if (rv.empty) { state.lastReviewWeek = rv.thisWeek; saveState(); return; }
+    // once this week's try is set, the card always shows that one (so the two never disagree)
+    if (state.reviewTry && state.reviewTry.week === rv.thisWeek && rv.suggestion && rv.suggestion.kind !== "away") {
+      const keep = state.reviewTry;
+      if (keep.text !== rv.suggestion.text) rv.suggestion = { lead: rv.suggestion.lead && rv.suggestion.lead !== "Carrying over: " ? "This week: " : rv.suggestion.lead, text: keep.text, why: "", kind: keep.kind, check: keep.check };
+    }
     // remember this week's suggestion so next Monday can say how it went
     if (rv.suggestion && rv.suggestion.check && (!state.reviewTry || state.reviewTry.week !== rv.thisWeek)) {
       state.reviewTry = { week: rv.thisWeek, kind: rv.suggestion.kind, text: rv.suggestion.text, check: rv.suggestion.check, at: Date.now() };
@@ -3672,7 +4310,7 @@
     const tpl = $("dayScheduleTpl").content.cloneNode(true);
     containerEl.appendChild(tpl);
 
-    if (showSequenceCard && !isInlineEmbed) renderWeeklyReview(containerEl.querySelector("#reviewMount"));
+    // the weekly review now lives at the top of the Habits tab (a dot on its button says one is waiting)
     const seqCard = containerEl.querySelector("#seqCardBox");
     if (!showSequenceCard) {
       seqCard.style.display = "none";
@@ -4215,6 +4853,7 @@
     const laidOut = layoutTimedEvents(timedEvents.filter(ev => !isRoutineEv(ev) && !isLightsEv(ev) && !isWakeEv(ev)));
     drawEveningRoutine(canvas, timedEvents.filter(isRoutineEv), timedEvents.filter(isLightsEv));
     drawWakeLine(canvas, timedEvents, isWakeEv, isRoutineEv, isLightsEv);
+    drawTripBedtime(canvas, targetDate);
 
     const bufferedIntervals = timedEvents.map(ev => ({
       sMin: Math.max(START_HOUR * 60, ev.sMin - (ev._preBuf || 0)),
@@ -5148,15 +5787,17 @@
   function switchTab(tabName) {
     if (isDesktop) {
       // the calendar is always on screen; the buttons choose what's in the right column
-      if (tabName === "Tasks" || tabName === "Settings") sidebarTab = tabName === sidebarTab && tabName === "Settings" ? "Tasks" : tabName;
+      if (tabName === "Tasks" || tabName === "Settings" || tabName === "Habits") sidebarTab = tabName === sidebarTab && tabName !== "Tasks" ? "Tasks" : tabName;
       activeTab = "Calendar";
       document.querySelectorAll(".nav-btn[data-tab]").forEach(b => b.classList.toggle("active", b.dataset.tab === sidebarTab));
       $("viewCalendar").classList.add("active");
       $("viewTasks").classList.toggle("active", sidebarTab === "Tasks");
       $("viewSettings").classList.toggle("active", sidebarTab === "Settings");
+      $("viewHabits").classList.toggle("active", sidebarTab === "Habits");
       $("calControlsRow").style.display = "flex";
       renderHeader();
       if (sidebarTab === "Settings") renderSettingsView();
+      if (sidebarTab === "Habits") renderHabitsView();
       return;
     }
     activeTab = tabName;
@@ -5164,9 +5805,11 @@
     $("viewCalendar").classList.toggle("active", activeTab === "Calendar");
     $("viewTasks").classList.toggle("active", activeTab === "Tasks");
     $("viewSettings").classList.toggle("active", activeTab === "Settings");
+    $("viewHabits").classList.toggle("active", activeTab === "Habits");
     $("calControlsRow").style.display = activeTab === "Calendar" ? "flex" : "none";
     renderHeader();
     if (activeTab === "Settings") renderSettingsView();
+    if (activeTab === "Habits") renderHabitsView();
   }
 
   document.querySelectorAll("#calViewSeg button").forEach(btn => {
@@ -6088,6 +6731,9 @@
     if (activeTab === "Tasks") {
       $("headerTitle").textContent = "Tasks";
       $("headerSub").textContent = "Slack-ranked by deadline buffer";
+    } else if (activeTab === "Habits") {
+      $("headerTitle").textContent = "Habits";
+      $("headerSub").textContent = "Sleep, routine, gym and devotional";
     } else if (activeTab === "Settings") {
       $("headerTitle").textContent = "Settings";
       $("headerSub").textContent = "Two-way sync, calendars & backup";
@@ -6146,6 +6792,9 @@
     if (isDesktop) mountDaySchedule($("deskSideMount"), todayStr, true, false);
     renderTasksView();
     if (activeTab === "Settings" || (isDesktop && sidebarTab === "Settings")) renderSettingsView();
+    if (activeTab === "Habits" || (isDesktop && sidebarTab === "Habits")) renderHabitsView();
+    const hbBtn = document.querySelector('.nav-btn[data-tab="Habits"]');
+    if (hbBtn) { const rvw = buildWeeklyReview(); hbBtn.classList.toggle("has-dot", Boolean(rvw && !rvw.empty)); }
     postStatusSoon();
   }
 
