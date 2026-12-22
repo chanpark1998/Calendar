@@ -795,7 +795,43 @@
   .pop-in { animation: popIn 0.34s cubic-bezier(0.2, 0.8, 0.2, 1); }
   .slide-fwd { animation: slideFwd 0.26s cubic-bezier(0.2, 0.8, 0.2, 1); }
   .slide-back { animation: slideBack 0.26s cubic-bezier(0.2, 0.8, 0.2, 1); }
-  .wr-det:not([hidden]), .hb-away.open .hb-trip-more, .hb-away-form { animation: revealDown 0.24s ease; }
+  .hb-away-form { animation: revealDown 0.24s ease; }
+  .cat-body > .task-row:first-child { border-top: 0; }
+  /* tabs fade in */
+  @keyframes viewIn { from { opacity: 0; } to { opacity: 1; } }
+  .view.active { animation: viewIn 0.22s ease; }
+  /* routine card */
+  .seq-prog { height: 4px; border-radius: 2px; background: var(--chip); margin: 8px 0 2px; overflow: hidden; }
+  .seq-prog i { display: block; height: 100%; width: 0; background: var(--sage); border-radius: 2px; transition: width 0.45s cubic-bezier(0.3, 0.85, 0.3, 1); }
+  @keyframes stepIn { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+  .seq-step-in { animation: stepIn 0.36s cubic-bezier(0.3, 0.85, 0.3, 1); }
+  @keyframes seqGlow { 0% { box-shadow: 0 0 0 0 rgba(127,169,139,0); } 25% { box-shadow: 0 0 0 3px rgba(127,169,139,0.75), 0 0 24px rgba(127,169,139,0.45); } 100% { box-shadow: 0 0 0 0 rgba(127,169,139,0); } }
+  .seq-card.seq-finish { animation: seqGlow 1.4s ease; }
+  /* week strip glide */
+  .week-strip { position: relative; }
+  .day-btn { position: relative; z-index: 1; }
+  .strip-hl { position: absolute; z-index: 0; border-radius: 12px; background: var(--sage); pointer-events: none; }
+  .strip-hl.go { transition: left 0.32s cubic-bezier(0.3, 0.85, 0.3, 1), top 0.32s, width 0.32s, height 0.32s; }
+  .week-strip.gliding .day-btn { background: transparent; }
+  .week-strip.gliding .day-btn.active { border-color: transparent; }
+  /* notifications */
+  @keyframes toastIn { from { opacity: 0; transform: translate(-50%, -14px); } to { opacity: 1; transform: translate(-50%, 0); } }
+  @keyframes toastOut { from { opacity: 1; transform: translate(-50%, 0); } to { opacity: 0; transform: translate(-50%, -10px); } }
+  .toast.in { animation: toastIn 0.32s cubic-bezier(0.3, 1.2, 0.4, 1); }
+  .toast.out { animation: toastOut 0.2s ease forwards; }
+  /* habits fill-in */
+  @keyframes cellIn { from { opacity: 0; transform: scale(0.6); } to { opacity: 1; transform: none; } }
+  @keyframes barIn { from { transform: scaleY(0); } to { transform: none; } }
+  .hb-intro .hb-grid .c { animation: cellIn 0.3s cubic-bezier(0.3, 1.4, 0.5, 1) both; animation-delay: calc(var(--i, 0) * 18ms); }
+  .hb-intro svg rect[data-i] { transform-box: fill-box; transform-origin: 50% 0; animation: barIn 0.5s cubic-bezier(0.3, 0.9, 0.3, 1) both; animation-delay: calc(var(--i, 0) * 30ms); }
+  /* badge bump */
+  @keyframes bump { 40% { transform: scale(1.45); } }
+  .bump { animation: bump 0.4s cubic-bezier(0.3, 1.6, 0.5, 1); }
+  /* sync */
+  @keyframes syncPulse { 0%, 100% { transform: scale(0.8); opacity: 0.55; } 50% { transform: scale(1.3); opacity: 1; } }
+  .sync-dot.syncing { animation: syncPulse 0.9s ease-in-out infinite; }
+  @keyframes okIn { from { opacity: 0; transform: scale(0.4); } to { opacity: 1; transform: none; } }
+  .sync-ok { display: inline-block; color: var(--ok); font-weight: 700; animation: okIn 0.35s cubic-bezier(0.3, 1.4, 0.5, 1); }
   @keyframes taskDone {
     0% { max-height: 160px; opacity: 1; }
     45% { max-height: 160px; opacity: 1; }
@@ -1151,7 +1187,7 @@
       <button type="button" class="secondary-btn" id="restoreDismissedBtn" style="font-size:13px; color:var(--muted);">Restore Dismissed Calendar Tasks</button>
       <input type="file" id="importFileInput" accept="application/json" style="display:none;">
     </div>
-    <div class="app-version">Today app v5.34 · Dec 22, 2026</div>
+    <div class="app-version">Today app v5.35 · Dec 22, 2026</div>
   </section>
 </main>
 
@@ -2405,18 +2441,28 @@
       };
       t.appendChild(uBtn);
     }
-    t.style.display = "block";
-    clearTimeout(t._tm);
-    t._tm = setTimeout(() => { t.style.display = "none"; }, withUndo ? 5000 : 2300);
+    clearTimeout(t._tm); clearTimeout(t._outT);
+    t.classList.remove("out");
+    if (t.style.display !== "block") { t.style.display = "block"; t.classList.remove("in"); void t.offsetWidth; t.classList.add("in"); }
+    t._tm = setTimeout(() => {
+      if (!motionOK()) { t.style.display = "none"; return; }
+      t.classList.add("out");
+      t._outT = setTimeout(() => { t.style.display = "none"; t.classList.remove("out", "in"); }, 200);
+    }, withUndo ? 5000 : 2300);
   }
 
+  let pillBusyShown = false, pillOkUntil = 0;
   function updateSyncPillUi(isBusy = false) {
     const dot = $("syncDot"), txt = $("syncText");
-    if (isBusy) {
-      dot.className = "sync-dot busy";
+    if (isBusy) pillBusyShown = true;
+    // keep showing "Syncing..." until the sync really ends, even if the screen redraws meanwhile
+    if (isBusy || (syncInFlight && pillBusyShown)) {
+      dot.className = "sync-dot busy syncing";
       txt.textContent = "Syncing...";
       return;
     }
+    const justFinished = pillBusyShown && !syncInFlight;
+    if (!syncInFlight) pillBusyShown = false;
     if (!backendReady()) {
       dot.className = "sync-dot off";
       txt.textContent = "Connect";
@@ -2430,6 +2476,12 @@
     }
     dot.className = "sync-dot";
     txt.textContent = state.lastSyncAt ? `Synced ${state.lastSyncAt}` : "Sync";
+    if ((justFinished || Date.now() < pillOkUntil) && motionOK()) {
+      if (justFinished) pillOkUntil = Date.now() + 1600;
+      const ok = document.createElement("span"); ok.className = "sync-ok"; ok.textContent = "✓ ";
+      txt.prepend(ok);
+      clearTimeout(txt._okT); txt._okT = setTimeout(() => updateSyncPillUi(), Math.max(50, pillOkUntil - Date.now()));
+    }
   }
 
   function inferTaskSize(title) {
@@ -2492,6 +2544,93 @@
       });
     }));
   }
+  // ---- smooth expand / collapse (height grows or shrinks, content slides, ~1/3 s) ----
+  const EXPAND_MS = 320, EXPAND_EASE = "cubic-bezier(0.3, 0.8, 0.3, 1)";
+  function clearExpand(el) { ["overflow", "height", "opacity", "transform", "transition"].forEach(p => { el.style[p] = ""; }); }
+  // el is already showing: grow it from nothing to its full height
+  function expandEl(el) {
+    if (!el || !motionOK() || !el.isConnected) return;
+    clearTimeout(el._expT); clearExpand(el);
+    const h = el.scrollHeight;
+    if (!h) return;
+    el.style.overflow = "hidden"; el.style.height = "0px"; el.style.opacity = "0"; el.style.transform = "translateY(-6px)";
+    el.getBoundingClientRect();
+    el.style.transition = `height ${EXPAND_MS}ms ${EXPAND_EASE}, opacity 250ms ease, transform ${EXPAND_MS}ms ${EXPAND_EASE}`;
+    el.style.height = h + "px"; el.style.opacity = "1"; el.style.transform = "none";
+    el._expT = setTimeout(() => clearExpand(el), EXPAND_MS + 40);
+  }
+  // shrink el away, then run done() (which actually hides it or redraws)
+  function collapseEl(el, done) {
+    if (!el || !motionOK() || !el.isConnected || !el.offsetHeight) { done(); return; }
+    clearTimeout(el._expT); clearExpand(el);
+    el.style.overflow = "hidden"; el.style.height = el.offsetHeight + "px";
+    el.getBoundingClientRect();
+    el.style.transition = `height ${EXPAND_MS}ms ${EXPAND_EASE}, opacity 220ms ease, transform ${EXPAND_MS}ms ${EXPAND_EASE}`;
+    el.style.height = "0px"; el.style.opacity = "0"; el.style.transform = "translateY(-6px)";
+    el._expT = setTimeout(() => { done(); clearExpand(el); }, EXPAND_MS + 10);
+  }
+  const visibleOnly = list => [...list].filter(el => el.offsetParent !== null);
+  // <details> (like "More options"): animate its height between closed and open
+  function wireDetails(d) {
+    if (!d || d._wired) return;
+    d._wired = true;
+    const sum = d.querySelector("summary");
+    sum.addEventListener("click", (e) => {
+      if (!motionOK()) return;
+      e.preventDefault();
+      clearTimeout(d._expT); clearExpand(d);
+      const closedH = sum.offsetHeight;
+      if (!d.open) {
+        d.open = true;
+        const h = d.scrollHeight;
+        d.style.overflow = "hidden"; d.style.height = closedH + "px"; d.getBoundingClientRect();
+        d.style.transition = `height ${EXPAND_MS}ms ${EXPAND_EASE}`; d.style.height = h + "px";
+        d._expT = setTimeout(() => clearExpand(d), EXPAND_MS + 40);
+      } else {
+        d.style.overflow = "hidden"; d.style.height = d.offsetHeight + "px"; d.getBoundingClientRect();
+        d.style.transition = `height ${EXPAND_MS}ms ${EXPAND_EASE}`; d.style.height = closedH + "px";
+        d._expT = setTimeout(() => { d.open = false; clearExpand(d); }, EXPAND_MS + 10);
+      }
+    });
+  }
+
+  // ---- morning routine card: next step slides up, a thin bar fills, a short glow when it's all done ----
+  let lastSeq = null;   // { day, preset, done, started, finished }
+  function animateSeqCard(containerEl, presetKey, steps, nextIdx, started) {
+    const card = containerEl.querySelector("#seqCardBox");
+    if (!card) return;
+    const total = steps.length;
+    const done = steps.filter(st => st.done).length;
+    const finished = started && total > 0 && nextIdx === -1;
+    const now = { day: todayStr, preset: presetKey, done, started, finished };
+    const prev = lastSeq; lastSeq = now;
+    // progress bar (only once the routine has started)
+    let bar = card.querySelector(".seq-prog");
+    if (started && total > 0) {
+      if (!bar) {
+        bar = document.createElement("div"); bar.className = "seq-prog"; bar.appendChild(document.createElement("i"));
+        const top = card.querySelector(".seq-active-row"); if (top) top.after(bar); else card.appendChild(bar);
+      }
+      const fill = bar.firstChild;
+      const pct = Math.round((done / total) * 100);
+      const same = prev && prev.day === now.day && prev.preset === now.preset;
+      if (same && motionOK() && prev.done !== done) {
+        fill.style.transition = "none";
+        fill.style.width = Math.round((prev.done / total) * 100) + "%";
+        fill.getBoundingClientRect();
+        fill.style.transition = "";
+      }
+      fill.style.width = pct + "%";
+    } else if (bar) bar.remove();
+    if (!prev || prev.day !== now.day || prev.preset !== now.preset || !motionOK()) return;
+    const moved = now.done > prev.done || (now.started && !prev.started);
+    if (moved) ["#seqCurrentTitle", "#seqNextTitle"].forEach(sel => {
+      const el = card.querySelector(sel); if (!el) return;
+      el.classList.remove("seq-step-in"); void el.offsetWidth; el.classList.add("seq-step-in");
+    });
+    if (now.finished && !prev.finished) { card.classList.remove("seq-finish"); void card.offsetWidth; card.classList.add("seq-finish"); }
+  }
+
   // slide the calendar a little in the direction you moved (day, week or month)
   let lastCalKey = null;
   function calSlide() {
@@ -4184,7 +4323,12 @@
           bar.appendChild(more);
           const tg = el("div", "hb-trip-tg", tripOpen ? "Hide plan ▴" : "Full plan ▾");
           bar.appendChild(tg);
-          bar.onclick = () => { tripOpen = !tripOpen; bar.classList.toggle("open", tripOpen); tg.textContent = tripOpen ? "Hide plan ▴" : "Full plan ▾"; };
+          bar.onclick = () => {
+            tripOpen = !tripOpen;
+            tg.textContent = tripOpen ? "Hide plan ▴" : "Full plan ▾";
+            if (tripOpen) { bar.classList.add("open"); expandEl(more); }
+            else collapseEl(more, () => bar.classList.toggle("open", tripOpen));
+          };
         }
       }
       mount.appendChild(bar);
@@ -4212,10 +4356,16 @@
     mount.appendChild(c);
   }
 
+  let habitsIntro = false;
   function renderHabitsView() {
     const mount = $("habitsMount");
     if (!mount) return;
     mount.innerHTML = "";
+    if (habitsIntro && motionOK()) {
+      mount.classList.remove("hb-intro"); void mount.offsetWidth; mount.classList.add("hb-intro");
+      clearTimeout(mount._introT); mount._introT = setTimeout(() => mount.classList.remove("hb-intro"), 1200);
+    }
+    habitsIntro = false;
     const el = (tag, cls, text) => { const x = document.createElement(tag); if (cls) x.className = cls; if (text != null) x.textContent = text; return x; };
     const card = (cls) => { const c = el("div", "hb-card" + (cls ? " " + cls : "")); mount.appendChild(c); return c; };
     renderWeeklyReview(mount);
@@ -4254,8 +4404,9 @@
     rows.forEach((r, i) => {
       if (i) grid.appendChild(el("div", "sep"));
       const nm = el("div", "nm", r.name); nm.appendChild(el("small", "", r.sub)); grid.appendChild(nm);
-      hd.forEach(h => {
+      hd.forEach((h, ci) => {
         const c = el("div", "c " + h[r.key]);
+        c.style.setProperty("--i", ci);
         c.title = `${h.d}: ${{ done: "done", partial: "ended early", missed: "missed", off: "not planned", pending: "today", away: "away" }[h[r.key]]}`;
         grid.appendChild(c);
       });
@@ -4316,7 +4467,7 @@
         if (n) {
           const a = nightClock(n.s.slice(11, 16)), b = wakeC(n);
           const aw = awayNight(n);
-          const r = mk("rect", { x: cx - cw * 0.32, y: y(a), width: cw * 0.64, height: Math.max(2, y(b) - y(a)), rx: 3, style: `fill:${aw ? "var(--away)" : n.m >= 420 ? "var(--sage)" : "var(--k-free)"}` });
+          const r = mk("rect", { "data-i": i, x: cx - cw * 0.32, y: y(a), width: cw * 0.64, height: Math.max(2, y(b) - y(a)), rx: 3, style: `--i:${i};fill:${aw ? "var(--away)" : n.m >= 420 ? "var(--sage)" : "var(--k-free)"}` });
           const tt = document.createElementNS(NS, "title"); tt.textContent = `${d}: asleep ${fmtNightClock(a)}, up ${fmtNightClock(b)}, ${minsShort(n.m)}${aw ? ` (away: ${aw.name}, not counted)` : ""}`; r.appendChild(tt);
           mk("text", { x: cx, y: Math.min(H + Y0 - 1, y(b) + 10), "text-anchor": "middle", "font-size": 8, style: "fill:var(--muted)" }, (n.m / 60).toFixed(1));
         }
@@ -4407,7 +4558,12 @@
     const foot = el("div", "review-foot wr-foot");
     const more = el("button", "wr-more", reviewOpen ? "Hide details ▴" : "See details ▾");
     more.type = "button";
-    more.onclick = () => { reviewOpen = !reviewOpen; det.hidden = !reviewOpen; more.textContent = reviewOpen ? "Hide details ▴" : "See details ▾"; };
+    more.onclick = () => {
+      reviewOpen = !reviewOpen;
+      more.textContent = reviewOpen ? "Hide details ▴" : "See details ▾";
+      if (reviewOpen) { det.hidden = false; expandEl(det); }
+      else collapseEl(det, () => { det.hidden = !reviewOpen; });
+    };
     const ok = el("button", "pin-btn", "Got it");
     ok.type = "button";
     ok.onclick = () => { state.lastReviewWeek = rv.thisWeek; reviewOpen = false; saveState(); renderAll(); };
@@ -4545,6 +4701,7 @@
         ));
       }
 
+      animateSeqCard(containerEl, presetKey, activeSteps, nextIdx, isStarted);
       const drawer = containerEl.querySelector("#seqDrawer");
       const drawerToggle = containerEl.querySelector("#toggleSeqDrawer");
       if (seqDrawerOpen) drawer.classList.add("open");
@@ -4754,8 +4911,9 @@
         seqDrawerOpen = !seqDrawerOpen;
         inlineRampMode = null;
         editingStepId = null;
-        drawer.classList.toggle("open", seqDrawerOpen);
         drawerToggle.textContent = seqDrawerOpen ? "Hide routine settings ▴" : "Routine settings ▾";
+        if (seqDrawerOpen) { drawer.classList.add("open"); expandEl(drawer); }
+        else collapseEl(drawer, () => drawer.classList.toggle("open", seqDrawerOpen));
       };
       const pauseBtn = containerEl.querySelector("#pauseSeqBtn");
       const canPause = total > 0 && nextIdx !== -1 && isStarted && !endedToday(preset) && !isPaused(preset);
@@ -4866,7 +5024,11 @@
       containerEl.querySelector("#todayUrgentCount").textContent = `${relevantTasks.length} ${urgentOpen ? "▴" : "▾"}`;
       containerEl.querySelector("#urgentPeek").textContent = urgentOpen ? "" : relevantTasks.map(t => t.title).join(" · ");
       uList.style.display = urgentOpen ? "block" : "none";
-      containerEl.querySelector("#urgentHeadBtn").onclick = () => { urgentOpen = !urgentOpen; renderAll(); };
+      containerEl.querySelector("#urgentHeadBtn").onclick = () => {
+        if (urgentOpen) { urgentOpen = false; collapseEl(uList, () => renderAll()); return; }
+        urgentOpen = true; renderAll();
+        visibleOnly(document.querySelectorAll("#todayUrgentList")).forEach(expandEl);
+      };
       relevantTasks.forEach(t => uList.appendChild(buildTaskRow(t, bucket(t))));
     }
 
@@ -5136,7 +5298,24 @@
       };
       box.appendChild(btn);
     }
+    const prev = lastStrip; lastStrip = { mon, ds: state.selectedDate };
+    if (!prev || prev.mon !== mon || prev.ds === state.selectedDate || !motionOK()) return;
+    const btns = [...box.querySelectorAll(".day-btn")];
+    const from = btns[daysBetweenStr(mon, prev.ds)], to = btns.find(b => b.classList.contains("active"));
+    if (!from || !to || !box.offsetParent) return;
+    const hl = document.createElement("div");
+    hl.className = "strip-hl";
+    const place = (b) => { hl.style.left = b.offsetLeft + "px"; hl.style.top = b.offsetTop + "px"; hl.style.width = b.offsetWidth + "px"; hl.style.height = b.offsetHeight + "px"; };
+    place(from);
+    box.appendChild(hl);
+    box.classList.add("gliding");
+    hl.getBoundingClientRect();
+    hl.classList.add("go");
+    place(to);
+    clearTimeout(box._glideT);
+    box._glideT = setTimeout(() => { hl.remove(); box.classList.remove("gliding"); }, 340);
   }
+  let lastStrip = null;
 
   function renderWeekView() {
     const span = state.weekSpan;
@@ -5498,7 +5677,16 @@
       meta.appendChild(tkSpan);
     }
     body.append(title, meta);
-    body.onclick = () => { openTaskId = openTaskId === t.id ? null : t.id; renderAll(); };
+    body.onclick = () => {
+      if (openTaskId === t.id) {
+        const dr = row.querySelector(".task-drawer");
+        openTaskId = null;
+        collapseEl(dr, () => renderAll());
+        return;
+      }
+      openTaskId = t.id; renderAll();
+      visibleOnly(document.querySelectorAll(`.task-row.open[data-task-id="${CSS.escape(t.id)}"] .task-drawer`)).forEach(expandEl);
+    };
 
     main.append(chk, body);
 
@@ -5730,11 +5918,12 @@
     const m = String(title || "").match(/^(.{3,40}?)\s+[–—-]\s+\S/);
     return m ? m[1].trim().toLowerCase() : "";
   }
-  function renderGroupedTasks(box, arr, bkt) {
+  function renderGroupedTasks(listBox, arr, bkt) {
     state.collapsedCats = state.collapsedCats || {};
     const byCat = {};
     arr.forEach(t => { const c = CAT_LABEL[t.category] ? t.category : "personal"; (byCat[c] = byCat[c] || []).push(t); });
     CAT_ORDER.filter(c => byCat[c]).forEach(cat => {
+      let box = listBox;
       const list = byCat[cat];
       const key = bkt + "|" + cat;
       const closed = Boolean(state.collapsedCats[key]);
@@ -5742,9 +5931,20 @@
       head.type = "button";
       head.className = "cat-head";
       head.innerHTML = `<i style="background:${CAT_COLOR[cat]}"></i>${escHtml(CAT_LABEL[cat])} <span class="n">· ${list.length}</span><span class="chev">${closed ? "▸" : "▾"}</span>`;
-      head.onclick = () => { state.collapsedCats[key] = !closed; saveState(); renderTasksView(); };
+      head.dataset.catKey = key;
+      head.onclick = () => {
+        const bodyEl = head.nextElementSibling && head.nextElementSibling.classList.contains("cat-body") ? head.nextElementSibling : null;
+        state.collapsedCats[key] = !closed; saveState();
+        if (!closed) { const chev = head.querySelector(".chev"); if (chev) chev.textContent = "▸"; collapseEl(bodyEl, () => renderTasksView()); return; }
+        renderTasksView();
+        visibleOnly(document.querySelectorAll(`.cat-head[data-cat-key="${CSS.escape(key)}"] + .cat-body`)).forEach(expandEl);
+      };
       box.appendChild(head);
       if (closed) return;
+      const outerBox = box;
+      box = document.createElement("div");
+      box.className = "cat-body";
+      outerBox.appendChild(box);
       // Count tasks per project prefix; 3+ steps of one project fold up
       const counts = {};
       list.forEach(t => { const k = seriesKey(t.title); if (k) counts[k] = (counts[k] || 0) + 1; });
@@ -5766,6 +5966,7 @@
     });
   }
 
+  let lastUrgentN = null;
   function renderTasksView() {
     const groups = { urgent: [], soon: [], later: [], nodate: [], donetoday: [], done: [] };
     state.tasks.forEach(t => { const c = completingTasks.get(t.id); groups[c && groups[c.bkt] ? c.bkt : bucket(t)].push(t); });
@@ -5776,6 +5977,9 @@
     groups.done.sort((a, b) => (b.doneAt || "").localeCompare(a.doneAt || ""));
 
     const badge = $("urgentBadge");
+    const nUrg = groups.urgent.length;
+    if (lastUrgentN !== null && nUrg !== lastUrgentN && nUrg && motionOK()) { badge.classList.remove("bump"); void badge.offsetWidth; badge.classList.add("bump"); }
+    lastUrgentN = nUrg;
     if (groups.urgent.length) {
       badge.style.display = "inline-block";
       badge.textContent = groups.urgent.length;
@@ -5936,7 +6140,7 @@
       $("calControlsRow").style.display = "flex";
       renderHeader();
       if (sidebarTab === "Settings") renderSettingsView();
-      if (sidebarTab === "Habits") renderHabitsView();
+      if (sidebarTab === "Habits") { if (tabName === "Habits") habitsIntro = true; renderHabitsView(); }
       return;
     }
     activeTab = tabName;
@@ -5949,7 +6153,7 @@
     if (activeTab === "Calendar" && calDirty) { renderCalendarPart(); calDirty = false; }
     renderHeader();
     if (activeTab === "Settings") renderSettingsView();
-    if (activeTab === "Habits") renderHabitsView();
+    if (activeTab === "Habits") { habitsIntro = true; renderHabitsView(); }
   }
 
   document.querySelectorAll("#calViewSeg button").forEach(btn => {
@@ -5995,8 +6199,9 @@
 
   $("doneToggleHead").onclick = () => {
     doneOpen = !doneOpen;
-    $("listDone").style.display = doneOpen ? "block" : "none";
     $("doneToggleHead").textContent = doneOpen ? "Done (collapse)" : "Done (expand)";
+    if (doneOpen) { $("listDone").style.display = "block"; expandEl($("listDone")); }
+    else collapseEl($("listDone"), () => { $("listDone").style.display = doneOpen ? "block" : "none"; });
   };
 
   document.querySelectorAll(".nav-btn[data-tab]").forEach(btn => {
@@ -7068,6 +7273,7 @@
     document.body.appendChild(bar);
   }
   setTimeout(() => checkForUpdate(true), 1500);
+  wireDetails($("evMore"));
   // Instant open: a saved copy of the page (sw.js next to index.html). Without sw.js nothing changes.
   if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
     window.addEventListener("load", () => { navigator.serviceWorker.register("sw.js").catch(() => {}); });
