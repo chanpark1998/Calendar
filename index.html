@@ -773,6 +773,35 @@
   .review-line .ic { flex: none; width: 18px; text-align: center; }
   .review-line .mut { color: var(--muted); }
   .review-foot { display: flex; justify-content: flex-end; margin-top: 8px; }
+  html, button, a, input, select, label, .nav-btn, .task-row, [role="button"] { touch-action: manipulation; }
+  * { -webkit-tap-highlight-color: transparent; }
+  button:active:not(:disabled) { opacity: 0.72; }
+  .nav-btn:active, .pin-btn:active, .hb-away-btn:active, .hb-chip:active { transform: scale(0.95); }
+  button { transition: opacity 0.12s ease, background-color 0.15s ease; }
+  .nav-btn, .pin-btn, .hb-away-btn, .hb-chip { transition: transform 0.12s ease, opacity 0.12s ease, background-color 0.15s ease; }
+  /* ---- motion ---- */
+  @keyframes sheetUp { from { transform: translateY(100%); } to { transform: none; } }
+  @keyframes sheetDown { from { transform: none; } to { transform: translateY(100%); } }
+  @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes fadeOut { from { opacity: 1; } to { opacity: 0; } }
+  @keyframes popIn { from { opacity: 0; transform: translateY(-6px) scale(0.98); } to { opacity: 1; transform: none; } }
+  @keyframes revealDown { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+  @keyframes slideFwd { from { opacity: 0.35; transform: translateX(22px); } to { opacity: 1; transform: none; } }
+  @keyframes slideBack { from { opacity: 0.35; transform: translateX(-22px); } to { opacity: 1; transform: none; } }
+  .sheet-backdrop.open { animation: fadeIn 0.22s ease; }
+  .sheet-backdrop.open .sheet { animation: sheetUp 0.38s cubic-bezier(0.22, 1.08, 0.36, 1); }
+  .sheet-backdrop.closing { animation: fadeOut 0.2s ease forwards; }
+  .sheet-backdrop.closing .sheet { animation: sheetDown 0.2s ease-in forwards; }
+  .pop-in { animation: popIn 0.34s cubic-bezier(0.2, 0.8, 0.2, 1); }
+  .slide-fwd { animation: slideFwd 0.26s cubic-bezier(0.2, 0.8, 0.2, 1); }
+  .slide-back { animation: slideBack 0.26s cubic-bezier(0.2, 0.8, 0.2, 1); }
+  .wr-det:not([hidden]), .hb-away.open .hb-trip-more, .hb-away-form { animation: revealDown 0.24s ease; }
+  .task-row.completing { overflow: hidden; transition: opacity 0.22s ease 0.2s, max-height 0.22s ease 0.2s; opacity: 0; max-height: 0 !important; }
+  .task-row.completing .chk-btn { background: var(--ok); border-color: var(--ok); transform: scale(1.12); transition: transform 0.15s ease, background-color 0.15s ease; }
+  .task-row.completing .task-title { text-decoration: line-through; color: var(--muted); transition: color 0.2s ease; }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+  }
   .wr-sub { font-size: 13px; color: var(--muted); margin: -2px 0 10px; }
   .wr-last { font-size: 12px; display: flex; gap: 6px; margin: -4px 0 10px; color: var(--muted); }
   .wr-last.up .wr-last-ic { color: var(--sage); } .wr-last.dn .wr-last-ic { color: var(--k-free); }
@@ -1116,7 +1145,7 @@
       <button type="button" class="secondary-btn" id="restoreDismissedBtn" style="font-size:13px; color:var(--muted);">Restore Dismissed Calendar Tasks</button>
       <input type="file" id="importFileInput" accept="application/json" style="display:none;">
     </div>
-    <div class="app-version">Today app v5.32 · Dec 21, 2026</div>
+    <div class="app-version">Today app v5.33 · Dec 21, 2026</div>
   </section>
 </main>
 
@@ -2443,16 +2472,87 @@
   // The first sync after opening only fetches the next two weeks, so today's schedule shows
   // in a few seconds; the full 13 months follow right after in the background.
   let fullSyncedOnce = false;
+  // ---- motion: short, subtle, and off when Reduce Motion is on ----
+  const justAdded = new Set();
+  function motionOK() { try { return !window.matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (e) { return true; } }
+  function popInJustAdded() {
+    if (!justAdded.size) return;
+    const ids = [...justAdded]; justAdded.clear();
+    if (!motionOK()) return;
+    requestAnimationFrame(() => ids.forEach(id => {
+      document.querySelectorAll(`[data-ev-id="${CSS.escape(id)}"], [data-task-id="${CSS.escape(id)}"]`).forEach(el => {
+        el.classList.remove("pop-in"); void el.offsetWidth; el.classList.add("pop-in");
+      });
+    }));
+  }
+  // slide the calendar a little in the direction you moved (day, week or month)
+  let lastCalKey = null;
+  function calSlide() {
+    const key = state.calSubView + "|" + (state.calSubView === "day" ? state.selectedDate : state.calSubView === "week" ? String(state.weekOffset) : state.monthCursor);
+    const prev = lastCalKey; lastCalKey = key;
+    if (!prev || !motionOK()) return;
+    const [pv, pk] = [prev.split("|")[0], prev.split("|").slice(1).join("|")];
+    const nk = key.split("|").slice(1).join("|");
+    if (pv !== state.calSubView || pk === nk) return;
+    const forward = state.calSubView === "week" ? Number(nk) > Number(pk) : nk > pk;
+    const el = state.calSubView === "day" ? $("dayMainMount") : state.calSubView === "week" ? $("subWeek") : $("subMonth");
+    if (!el) return;
+    el.classList.remove("slide-fwd", "slide-back"); void el.offsetWidth;
+    el.classList.add(forward ? "slide-fwd" : "slide-back");
+  }
+  // close the add sheet with a quick slide down
+  function closeAddSheet() {
+    const sh = $("addSheet");
+    if (!sh.classList.contains("open")) return;
+    if (!motionOK()) { sh.classList.remove("open"); return; }
+    sh.classList.add("closing");
+    clearTimeout(sheetCloseTimer);
+    sheetCloseTimer = setTimeout(() => { sh.classList.remove("open", "closing"); }, 200);
+  }
+  let sheetCloseTimer = null;
+  let calDirty = false;
+  // ---- change-only sync: a raw copy of what Google sent, so a sync can ask only for what changed ----
+  const RAW_KEY = "today_rawcal_v1";
+  const FULL_EVERY_MS = 60 * 60 * 1000;   // a full check every hour (and on open, a new day, series edits)
+  let rawCal = (() => { try { return JSON.parse(localStorage.getItem(RAW_KEY) || "null"); } catch (e) { return null; } })();
+  let lastServerTime = 0, lastFullAt = 0, resyncQueued = false, forceFull = false;
+  function saveRawCal() { try { localStorage.setItem(RAW_KEY, JSON.stringify(rawCal)); } catch (e) { rawCal = null; } }
+  // fill in a change-only answer from the saved copy, so the rest of the app sees full calendars as before
+  function mergeDeltaCalendars(res, range) {
+    const cals = Array.isArray(res.calendars) ? res.calendars : [];
+    const anyDelta = cals.some(c => c.delta);
+    if (!anyDelta) {   // full answer: save it
+      rawCal = { range, cals: Object.assign({}, (rawCal && rawCal.range === range && rawCal.cals) || {}) };
+      cals.forEach(c => { if (!c.failed) rawCal.cals[c.id] = c.items || []; });
+      saveRawCal();
+      return true;
+    }
+    if (!rawCal || rawCal.range !== range) return false;
+    let ok = true;
+    cals.forEach(c => {
+      if (!c.delta) { if (!c.failed) rawCal.cals[c.id] = c.items || []; return; }
+      const base = rawCal.cals[c.id];
+      if (!base) { c.failed = true; ok = false; return; }   // keep what's on screen; next sync is full
+      const drop = new Set((c.removed || []).concat((c.items || []).map(i => i.id)));
+      const merged = base.filter(i => !drop.has(i.id)).concat(c.items || []);
+      rawCal.cals[c.id] = merged;
+      c.items = merged;
+      c.delta = false;
+    });
+    saveRawCal();
+    return ok;
+  }
   async function syncNow(silent = false) {
     if (!backendReady()) {
       updateSyncPillUi();
       if (!silent) { toast("Connect Google in Settings first"); switchTab("Settings"); }
       return { ok: false };
     }
-    if (syncInFlight) return { ok: false, busy: true };
+    if (syncInFlight) { resyncQueued = true; return { ok: false, busy: true }; }   // run again right after this one
     if (reloadIfOtherTabSaved()) renderAll();
     syncInFlight = true;
-    updateSyncPillUi(true);
+    // background syncs only show "Syncing..." if they take a while
+    const pillTimer = setTimeout(() => { if (syncInFlight) updateSyncPillUi(true); }, silent ? 1500 : 0);
     renderCalLoading();
     const ops = buildOpsForSend();
     inFlightOpIds = new Set(ops.map(o => o.opId));
@@ -2461,10 +2561,25 @@
     const syncFrom = addDaysStr(todayStr, quick ? -1 : -7), syncTo = addDaysStr(todayStr, quick ? 15 : SYNC_AHEAD_DAYS);
     const timeMin = parseDateStr(syncFrom).toISOString();
     const timeMax = parseDateStr(syncTo).toISOString();
-    const res = await callBackend("sync", { ops, timeMin, timeMax });
-    if (res && res.ok) { res._range = { from: syncFrom, to: syncTo }; res._quick = quick; }
+    const range = `${syncFrom}|${syncTo}`;
+    // change-only when the saved copy matches this window and a full sync happened recently;
+    // edits to repeating series always get a full look, since those can change many dates at once
+    const seriesEdit = ops.some(o => /Following|series/i.test(o.type || "") || (o.resource && o.resource.recurrence));
+    const useDelta = !quick && !forceFull && !seriesEdit && lastServerTime && rawCal && rawCal.range === range && Date.now() - lastFullAt < FULL_EVERY_MS;
+    const res = await callBackend("sync", useDelta ? { ops, timeMin, timeMax, since: lastServerTime } : { ops, timeMin, timeMax });
+    if (res && res.ok) {
+      res._range = { from: syncFrom, to: syncTo }; res._quick = quick;
+      if (!quick) {
+        const merged = mergeDeltaCalendars(res, range);
+        forceFull = !merged;
+        if (res.serverTime) lastServerTime = res.serverTime;
+        if (!useDelta) lastFullAt = Date.now();
+      }
+    }
+    clearTimeout(pillTimer);
     syncInFlight = false;
     inFlightOpIds = new Set();
+    if (resyncQueued) { resyncQueued = false; setTimeout(() => syncNow(true), 250); }
     if (!res || !res.ok) {
       state.lastSyncError = (res && res.error) || "Sync failed";
       // nothing on screen yet: try again soon rather than leave it empty
@@ -4900,6 +5015,7 @@
       const isCompact = heightPx < 36;
 
       const blk = document.createElement("div");
+      blk.dataset.evId = ev.id;
       const kind = eventKind(ev);
       blk.className = `cal-block ${ev.cal}` + (kind ? " k-" + kind : "") + (ev.isSeq ? " seq-anchor" : "") + (isCompact ? " compact" : "")
         + (ev.syncState === "pending" ? " pending" : "") + (ev.syncState === "failed" ? " failed" : "");
@@ -5105,6 +5221,7 @@
         const wPct = 100 / ev._totalCols;
         const lPct = ev._col * wPct;
         const blk = document.createElement("div");
+        blk.dataset.evId = ev.id;
         const wkKind = eventKind(ev);
         blk.className = `wk-ev ${ev.cal}` + (wkKind ? " k-" + wkKind : "");
         if (ev.syncState === "pending" || ev.syncState === "failed") blk.style.borderLeftStyle = "dashed";
@@ -5319,6 +5436,7 @@
 
   function buildTaskRow(t, bkt) {
     const row = document.createElement("div");
+    row.dataset.taskId = t.id;
     row.className = "task-row" + (t.done ? " done" : "") + (t.doneToday ? " today-done" : "") + (openTaskId === t.id ? " open" : "");
 
     const main = document.createElement("div");
@@ -5328,7 +5446,14 @@
     chk.type = "button";
     chk.className = "chk-btn";
     chk.title = "Complete overall task";
-    chk.onclick = (e) => { e.stopPropagation(); toggleTaskDone(t); };
+    chk.onclick = (e) => {
+      e.stopPropagation();
+      if (t.done || !motionOK() || row.classList.contains("completing")) { toggleTaskDone(t); return; }
+      // check, cross out, then fold the row away before it leaves the list
+      row.style.maxHeight = row.offsetHeight + "px";
+      row.classList.add("completing");
+      setTimeout(() => toggleTaskDone(t), 430);
+    };
 
     const body = document.createElement("div");
     body.className = "task-body";
@@ -5807,6 +5932,7 @@
     $("viewSettings").classList.toggle("active", activeTab === "Settings");
     $("viewHabits").classList.toggle("active", activeTab === "Habits");
     $("calControlsRow").style.display = activeTab === "Calendar" ? "flex" : "none";
+    if (activeTab === "Calendar" && calDirty) { renderCalendarPart(); calDirty = false; }
     renderHeader();
     if (activeTab === "Settings") renderSettingsView();
     if (activeTab === "Habits") renderHabitsView();
@@ -6160,6 +6286,7 @@
     };
     state.events.push(ev);
     queueEventInsert(ev);
+    justAdded.add(ev.id);
     return ev.id;
   }
 
@@ -6181,6 +6308,7 @@
       totalMs: 0
     };
     state.tasks.push(t);
+    justAdded.add(t.id);
     if (t.repeat === "none") queueTaskInsert(t);
     return t;
   }
@@ -6205,7 +6333,7 @@
     $("qaInput").value = "";
     $("qaInput").blur();
     $("qaPreview").innerHTML = quickAddPreview({});
-    $("addSheet").classList.remove("open");
+    closeAddSheet();
     if (q.kind === "event") {
       const localId = createEventLocal({ title: q.title, date: q.date, start: q.start, end: q.end, allDay: q.allDay, location: q.location, cal: q.cal || "personal", repeat: q.repeat, tag: q.tag });
       state.selectedDate = q.date;
@@ -6381,6 +6509,7 @@
     renderEventPrep(ev && ev.seriesId && !ev.isSeq ? ev : null);
     setScope("one");
     $("evScopeRow").style.display = stored && stored.seriesId && stored.gcalId && !readOnly ? "grid" : "none";
+    clearTimeout(sheetCloseTimer); $("addSheet").classList.remove("closing");
     $("addSheet").classList.add("open");
   }
 
@@ -6394,7 +6523,7 @@
     $("tkCat").value = "personal";
   };
   $("addSheet").onclick = (e) => {
-    if (e.target === $("addSheet")) $("addSheet").classList.remove("open");
+    if (e.target === $("addSheet")) closeAddSheet();
   };
 
   document.querySelectorAll("#evDurChips .qchip").forEach(c => {
@@ -6491,7 +6620,7 @@
     }
     state.selectedDate = targetDate;
     saveState();
-    $("addSheet").classList.remove("open");
+    closeAddSheet();
     renderAll();
     await syncAndReport(localId, editingEventId ? "Change" : "Event");
   };
@@ -6504,7 +6633,7 @@
     const t = taskFromEvent(target);
     removeEventEverywhere(target);
     saveState();
-    $("addSheet").classList.remove("open");
+    closeAddSheet();
     renderAll();
     const timer = setTimeout(() => { if (pendingCount()) syncNow(true); }, 5200);
     toast(`Moved to Tasks (due ${dueText(t).replace(/^Due /, "") || "no date"})`, () => {
@@ -6541,7 +6670,7 @@
     // Remove every day of a multi-day event (and, for "all after", the later repeats)
     state.events = state.events.filter(x => x.id !== target.id && !gone.has(x.id) && !(target.gcalId && x.gcalId === target.gcalId));
     saveState();
-    $("addSheet").classList.remove("open");
+    closeAddSheet();
     renderAll();
     // Wait 5 seconds before telling Google, so Undo is clean
     const timer = setTimeout(() => { if (pendingCount()) syncNow(true); }, 5200);
@@ -6602,7 +6731,7 @@
       else setTaskReminder(t, $("tkRemind").value);
       $("tkRemind").value = "";
     }
-    $("addSheet").classList.remove("open");
+    closeAddSheet();
     await afterTaskAdded(t);
   };
 
@@ -6765,6 +6894,16 @@
     el.style.display = "flex";
   }
 
+  function renderCalendarPart() {
+    if (state.calSubView === "day") {
+      renderWeekStrip();
+      mountDaySchedule($("dayMainMount"), state.selectedDate, !isDesktop && state.selectedDate === todayStr, false);
+    } else if (state.calSubView === "week") {
+      renderWeekView();
+    } else {
+      renderMonthView();
+    }
+  }
   function renderAll() {
     performDailyRolloverIfNeeded();
     renderHeader();
@@ -6780,14 +6919,9 @@
     $("subWeek").style.display = state.calSubView === "week" ? "block" : "none";
     $("subMonth").style.display = state.calSubView === "month" ? "block" : "none";
 
-    if (state.calSubView === "day") {
-      renderWeekStrip();
-      mountDaySchedule($("dayMainMount"), state.selectedDate, !isDesktop && state.selectedDate === todayStr, false);
-    } else if (state.calSubView === "week") {
-      renderWeekView();
-    } else {
-      renderMonthView();
-    }
+    // on the phone, only redraw the calendar when it's the tab you're looking at (it catches up when you switch)
+    if (isDesktop || activeTab === "Calendar") { renderCalendarPart(); calDirty = false; calSlide(); }
+    else calDirty = true;
 
     if (isDesktop) mountDaySchedule($("deskSideMount"), todayStr, true, false);
     renderTasksView();
@@ -6795,6 +6929,7 @@
     if (activeTab === "Habits" || (isDesktop && sidebarTab === "Habits")) renderHabitsView();
     const hbBtn = document.querySelector('.nav-btn[data-tab="Habits"]');
     if (hbBtn) { const rvw = buildWeeklyReview(); hbBtn.classList.toggle("has-dot", Boolean(rvw && !rvw.empty)); }
+    popInJustAdded();
     postStatusSoon();
   }
 
@@ -6919,6 +7054,10 @@
     document.body.appendChild(bar);
   }
   setTimeout(() => checkForUpdate(true), 1500);
+  // Instant open: a saved copy of the page (sw.js next to index.html). Without sw.js nothing changes.
+  if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
+    window.addEventListener("load", () => { navigator.serviceWorker.register("sw.js").catch(() => {}); });
+  }
   let hiddenAt = 0;
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) hiddenAt = Date.now();
