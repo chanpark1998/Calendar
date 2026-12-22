@@ -796,9 +796,15 @@
   .slide-fwd { animation: slideFwd 0.26s cubic-bezier(0.2, 0.8, 0.2, 1); }
   .slide-back { animation: slideBack 0.26s cubic-bezier(0.2, 0.8, 0.2, 1); }
   .wr-det:not([hidden]), .hb-away.open .hb-trip-more, .hb-away-form { animation: revealDown 0.24s ease; }
-  .task-row.completing { overflow: hidden; transition: opacity 0.22s ease 0.2s, max-height 0.22s ease 0.2s; opacity: 0; max-height: 0 !important; }
-  .task-row.completing .chk-btn { background: var(--ok); border-color: var(--ok); transform: scale(1.12); transition: transform 0.15s ease, background-color 0.15s ease; }
-  .task-row.completing .task-title { text-decoration: line-through; color: var(--muted); transition: color 0.2s ease; }
+  @keyframes taskDone {
+    0% { max-height: 160px; opacity: 1; }
+    45% { max-height: 160px; opacity: 1; }
+    100% { max-height: 0; opacity: 0; padding-top: 0; padding-bottom: 0; margin-top: 0; margin-bottom: 0; border-width: 0; }
+  }
+  @keyframes chkPop { 0% { transform: scale(1); } 50% { transform: scale(1.18); } 100% { transform: scale(1); } }
+  .task-row.completing { overflow: hidden; animation: taskDone 0.5s cubic-bezier(0.4, 0, 0.2, 1) forwards; pointer-events: none; }
+  .task-row.completing .chk-btn { background: var(--ok); border-color: var(--ok); animation: chkPop 0.22s ease; animation-delay: inherit; }
+  .task-row.completing .task-title { text-decoration: line-through; color: var(--muted); }
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
   }
@@ -1145,7 +1151,7 @@
       <button type="button" class="secondary-btn" id="restoreDismissedBtn" style="font-size:13px; color:var(--muted);">Restore Dismissed Calendar Tasks</button>
       <input type="file" id="importFileInput" accept="application/json" style="display:none;">
     </div>
-    <div class="app-version">Today app v5.33 · Dec 21, 2026</div>
+    <div class="app-version">Today app v5.34 · Dec 22, 2026</div>
   </section>
 </main>
 
@@ -2474,6 +2480,7 @@
   let fullSyncedOnce = false;
   // ---- motion: short, subtle, and off when Reduce Motion is on ----
   const justAdded = new Set();
+  const completingTasks = new Map();   // task id -> { bkt, at } while its check-off plays
   function motionOK() { try { return !window.matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (e) { return true; } }
   function popInJustAdded() {
     if (!justAdded.size) return;
@@ -5448,12 +5455,19 @@
     chk.title = "Complete overall task";
     chk.onclick = (e) => {
       e.stopPropagation();
-      if (t.done || !motionOK() || row.classList.contains("completing")) { toggleTaskDone(t); return; }
-      // check, cross out, then fold the row away before it leaves the list
-      row.style.maxHeight = row.offsetHeight + "px";
-      row.classList.add("completing");
-      setTimeout(() => toggleTaskDone(t), 430);
+      if (completingTasks.has(t.id)) return;
+      if (t.done || !motionOK()) { toggleTaskDone(t); return; }
+      // done right away (so sync and the widget see it), but the row stays put for half a second to
+      // check, cross out and fold away; a redraw in the middle (like a sync finishing) picks up where it was
+      completingTasks.set(t.id, { bkt, at: Date.now() });
+      toggleTaskDone(t);
+      setTimeout(() => { completingTasks.delete(t.id); renderAll(); }, 520);
     };
+    const comp = completingTasks.get(t.id);
+    if (comp) {
+      row.classList.add("completing");
+      row.style.animationDelay = `-${Math.min(500, Date.now() - comp.at)}ms`;
+    }
 
     const body = document.createElement("div");
     body.className = "task-body";
@@ -5754,7 +5768,7 @@
 
   function renderTasksView() {
     const groups = { urgent: [], soon: [], later: [], nodate: [], donetoday: [], done: [] };
-    state.tasks.forEach(t => groups[bucket(t)].push(t));
+    state.tasks.forEach(t => { const c = completingTasks.get(t.id); groups[c && groups[c.bkt] ? c.bkt : bucket(t)].push(t); });
     const bySlack = (a, b) => slack(a) - slack(b);
     groups.urgent.sort(bySlack);
     groups.soon.sort(bySlack);
