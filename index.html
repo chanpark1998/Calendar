@@ -1187,7 +1187,7 @@
       <button type="button" class="secondary-btn" id="restoreDismissedBtn" style="font-size:13px; color:var(--muted);">Restore Dismissed Calendar Tasks</button>
       <input type="file" id="importFileInput" accept="application/json" style="display:none;">
     </div>
-    <div class="app-version">Today app v5.35 · Dec 22, 2026</div>
+    <div class="app-version">Today app v5.36 · Dec 22, 2026</div>
   </section>
 </main>
 
@@ -1475,7 +1475,8 @@
     return m === 0 ? 24 * 60 : m;
   }
   function fromMins(mins) {
-    const c = Math.max(0, Math.min(23 * 60 + 59, mins));
+    // whole minutes only (routine estimates can be fractional, e.g. 664.17 -> 11:04)
+    const c = Math.max(0, Math.min(23 * 60 + 59, Math.round(Number(mins) || 0)));
     return `${String(Math.floor(c / 60)).padStart(2, "0")}:${String(c % 60).padStart(2, "0")}`;
   }
   function fmt12(hhmm) {
@@ -3671,7 +3672,7 @@
       if (ended && remaining.length === steps.length && !todaysPauses(preset).length) return null;
       const finished = remaining.length === 0 || ended;
       const endMins = ended ? toLocalMins(Date.parse(preset.endedAt)) : lastMins;
-      let eMin = finished ? endMins : Math.max(lastMins + remainingEst, nowMins + 1);
+      let eMin = finished ? endMins : Math.round(Math.max(lastMins + remainingEst, nowMins + 1));
       eMin = Math.min(Math.max(eMin, sMin + 5), 24 * 60);
       const finEnd = ended ? Date.parse(preset.endedAt) : lastMarkMs(preset);
       const took = finished ? msShort(activeMs(preset, Date.parse(preset.startedAt), finEnd)) : "";
