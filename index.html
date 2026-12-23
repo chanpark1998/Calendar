@@ -766,6 +766,16 @@
     background: var(--sage-soft); color: var(--ink); border: 1px solid var(--sage); }
   .seq-days button.off { background: transparent; color: var(--muted); border: 1px dashed var(--line); }
   .seq-days-note { font-size: 11px; color: var(--muted); margin-top: 6px; }
+  .seq-card.mini { padding: 0; }
+  .seq-card.mini > :not(.seq-mini-line) { display: none !important; }
+  .seq-mini-line { display: flex; align-items: center; gap: 9px; width: 100%; background: none; border: 0; color: var(--muted); font: inherit; font-size: 14px; text-align: left; padding: 11px 14px; cursor: pointer; min-height: 44px; }
+  .seq-card.has-mini:not(.mini) .seq-mini-line { padding: 0 0 8px; margin-bottom: 8px; border-bottom: 1px solid var(--line); }
+  .seq-mini-line .tx { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .seq-mini-line b { color: var(--ink); font-weight: 600; }
+  .seq-mini-line .ic { font-weight: 700; width: 16px; text-align: center; }
+  .seq-mini-line .ic.done { color: var(--sage); }
+  .seq-mini-line .ic.ended, .seq-mini-line .ic.off { color: var(--amber); }
+  .seq-mini-line .ch { font-size: 12px; }
   .seq-off-line { display: flex; justify-content: space-between; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; padding: 4px 0; }
   .seq-off-line button { border-radius: 999px; padding: 4px 10px; font-size: 12px; background: var(--chip); color: var(--ink); border: none; cursor: pointer; }
   .cal-block.pending { border-style: dashed; opacity: 0.8; }
@@ -1257,7 +1267,7 @@
       <button type="button" class="secondary-btn" id="restoreDismissedBtn" style="font-size:13px; color:var(--muted);">Restore Dismissed Calendar Tasks</button>
       <input type="file" id="importFileInput" accept="application/json" style="display:none;">
     </div>
-    <div class="app-version">Today app v5.40 · Dec 23, 2026</div>
+    <div class="app-version">Today app v5.42 · Dec 23, 2026</div>
   </section>
 </main>
 
@@ -4765,6 +4775,7 @@
   }
 
   let reviewOpen = false;
+  let seqCardOpenFor = "";   // the shrunk routine card you opened (today|routine|state)
 
   // ---------- Weekly coach note (Claude, Sunday night) ----------
   // A Sunday-night Claude run reads your week and saves a note to Drive; it comes down with each
@@ -5440,6 +5451,48 @@
         containerEl.querySelector("#seqEndPanel").style.display = "none";
         const pb = containerEl.querySelector("#seqProgressBadge"); if (pb) pb.style.display = "none";
         containerEl.querySelector("#seqOffAnyway").onclick = () => { state.routineForceDate = todayStr; saveState(); renderAll(); postStatusNow(); };
+      }
+      // Done, ended early or no routine today: the card shrinks to one line (tap it to open the card)
+      {
+        const card = containerEl.querySelector("#seqCardBox");
+        const doneAll = total > 0 && nextIdx === -1 && isStarted;
+        const ended = total > 0 && nextIdx !== -1 && endedToday(preset);
+        const mode = offWhy ? "off" : doneAll ? "done" : ended ? "ended" : "";
+        if (card && mode) {
+          const key = todayStr + "|" + presetKey + "|" + mode;
+          const open = seqCardOpenFor === key || seqDrawerOpen;
+          card.classList.toggle("mini", !open);
+          card.classList.add("has-mini");
+          const line = document.createElement("button");
+          line.type = "button";
+          line.className = "seq-mini-line";
+          line.setAttribute("aria-expanded", String(open));
+          const ic = document.createElement("span"), tx = document.createElement("span"), ch = document.createElement("span");
+          ic.className = "ic " + mode; tx.className = "tx"; ch.className = "ch";
+          const b = document.createElement("b");
+          if (mode === "done") {
+            ic.textContent = "✓";
+            b.textContent = "Routine done";
+            const took = msShort(activeMs(preset, Date.parse(preset.startedAt), lastMarkMs(preset)));
+            tx.append(b, document.createTextNode(` · ${took} · ${timeOfIso(preset.startedAt)} – ${fmt12(localTimeStr(new Date(lastMarkMs(preset))))}`));
+          } else if (mode === "ended") {
+            ic.textContent = "◐";
+            b.textContent = "Ended early";
+            tx.append(b, document.createTextNode(` · ${activeSteps.filter(st => st.done).length} of ${total}` + (preset.endReason ? ` · ${preset.endReason}` : "")));
+          } else {
+            ic.textContent = "↷";
+            b.textContent = "No routine today";
+            tx.append(b, document.createTextNode(` · ${offWhy}`));
+          }
+          ch.textContent = open ? "▴" : "▾";
+          line.append(ic, tx, ch);
+          line.onclick = () => {
+            seqCardOpenFor = open ? "" : key;
+            if (open) seqDrawerOpen = false;
+            renderAll();
+          };
+          card.prepend(line);
+        } else if (card) card.classList.remove("mini", "has-mini");
       }
     }
 
@@ -7907,7 +7960,20 @@
       if (sc) sc.style.height = "";
       return;
     }
-    b.classList.add("cal-compact", "cal-fit");
+    b.classList.add("cal-compact");
+    // a dropdown open above the schedule (Urgent list, routine settings, "what happened?"):
+    // the page scrolls normally until you close it. Deciding by the screen's height instead made
+    // the two modes fight as Safari's toolbar shrinks and grows while you scroll.
+    const mountEl = $("dayMainMount");
+    const shown = sel => { const x = mountEl && mountEl.querySelector(sel); return Boolean(x && x.style.display !== "none" && x.offsetHeight > 0); };
+    const dropOpen = mountEl && (shown("#todayUrgentList") || Boolean(mountEl.querySelector("#seqDrawer.open")) || shown("#seqEndPanel"));
+    if (dropOpen) {
+      b.classList.remove("cal-fit");
+      sc.style.height = "";
+      observeAbove(sc);
+      return;
+    }
+    b.classList.add("cal-fit");
     const wrap = sc.closest(".cal-wrap") || sc.parentElement;
     const nav = document.querySelector(".bottom-nav");
     const floor = (nav ? nav.getBoundingClientRect().top : window.innerHeight) - 10;
@@ -7923,7 +7989,11 @@
       const extra = document.documentElement.scrollHeight - window.innerHeight;
       if (extra > 0) sc.style.height = Math.max(FIT_MIN_PX, avail - extra) + "px";
     }
-    // whatever sits above the schedule can change height (routine card, Urgent list): refit then
+    observeAbove(sc);
+  }
+  // whatever sits above the schedule can change height (routine card, Urgent list): refit then
+  function observeAbove(sc) {
+    const wrap = sc.closest(".cal-wrap") || sc.parentElement;
     if (typeof ResizeObserver !== "undefined") {
       if (!fitObs) fitObs = new ResizeObserver(() => requestAnimationFrame(fitCalendar));
       fitObs.disconnect();
