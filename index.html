@@ -524,6 +524,47 @@
   .cat-head .chev { margin-left: auto; font-size: 11px; }
   .cat-head + .task-row { border-top: 0; }
   .series-more { display: block; width: 100%; text-align: left; padding: 9px 14px 11px 58px; border: 0; border-top: 1px dashed var(--line); background: transparent; color: var(--sage); font: inherit; font-size: 13px; font-weight: 600; }
+
+  /* ---- swipes ---- */
+  .sw-wrap { position: relative; overflow: hidden; }
+  .sw-wrap.swiping, .sw-wrap.swiping * { -webkit-user-select: none; user-select: none; }
+  .sw-wrap > .task-main, .sw-wrap.seq-sw > .seq-active-row { position: relative; z-index: 1; background: var(--surface); touch-action: pan-y; will-change: transform; }
+  .sw-bg { position: absolute; inset: 0; display: flex; align-items: center; font-size: 13px; font-weight: 700; visibility: hidden; }
+  .sw-wrap.sw-l .sw-bg-left, .sw-wrap.sw-r .sw-bg-right, .sw-wrap.sw-r .sw-bg-skip { visibility: visible; }
+  .sw-bg-left { justify-content: flex-end; padding: 0 18px; background: var(--sage-soft); color: var(--sage); }
+  .sw-bg-skip { justify-content: flex-start; padding: 0 18px; background: var(--amber-soft); color: var(--amber); }
+  .sw-wrap.sw-armed .sw-bg-left { background: var(--sage); color: var(--on-sage); }
+  .sw-wrap.sw-armed .sw-bg-skip { background: var(--amber); color: #1b1203; }
+  .sw-bg-right { justify-content: flex-start; gap: 6px; padding: 0 8px; background: var(--chip); }
+  .sw-act { border: 1px solid var(--line); background: var(--surface); color: var(--ink); font: inherit; font-size: 13px; font-weight: 600; border-radius: 10px; padding: 8px 12px; cursor: pointer; }
+  .sw-act.del { color: var(--urgent); }
+  .seq-sw { border-radius: 12px; margin: -4px -6px; }
+  .seq-sw > .seq-active-row { padding: 4px 6px; border-radius: 12px; }
+  /* ---- long-press menu ---- */
+  .cal-block { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+  .lp-dim { position: fixed; inset: 0; z-index: 900; background: rgba(0,0,0,0); transition: background .18s; }
+  .lp-dim.in { background: rgba(0,0,0,.5); }
+  .lp-lift { z-index: 901; transition: transform .18s, box-shadow .18s; pointer-events: auto; }
+  .lp-lift.in { transform: scale(1.03); box-shadow: 0 8px 24px rgba(0,0,0,.45); }
+  .lp-menu { position: fixed; z-index: 902; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; box-shadow: 0 10px 30px rgba(0,0,0,.4); opacity: 0; transform: scale(.96); transform-origin: top right; transition: opacity .16s, transform .16s; }
+  .lp-menu.in { opacity: 1; transform: none; }
+  .lp-hd { padding: 9px 14px; font-size: 12px; color: var(--muted); }
+  .lp-item { display: flex; width: 100%; justify-content: space-between; align-items: center; gap: 10px; padding: 12px 14px; border: 0; border-top: 1px solid var(--line); background: none; color: var(--ink); font: inherit; font-size: 15px; text-align: left; cursor: pointer; }
+  .lp-item:active { background: var(--chip); }
+  .lp-item.del { color: var(--urgent); }
+  .lp-ic { opacity: .75; }
+  .lp-note { padding: 10px 14px; border-top: 1px solid var(--line); font-size: 13px; color: var(--muted); }
+  /* ---- phone: the page stays put, only the day schedule scrolls ---- */
+  .wk-nav-top { display: none; align-items: center; gap: 6px; }
+  .wk-nav-top strong { font-size: 13px; white-space: nowrap; }
+  .wk-nav-top .icon-arr { width: 30px; }
+  body.cal-fit, html:has(body.cal-fit) { overflow: hidden; overscroll-behavior: none; }
+  body.cal-fit .strip-nav { display: none; }
+  body.cal-fit .wk-nav-top { display: flex; }
+  body.cal-fit .top-row-2 { gap: 6px; }
+  body.cal-fit .view-seg button { padding: 5px 8px; }
+  .step-next:empty { display: none; }
+  @media (prefers-reduced-motion: reduce) { .lp-dim, .lp-menu, .lp-lift { transition: none; } }
   .task-row { border-top: 1px solid var(--line); }
   .task-row:first-child { border-top: 0; }
   .task-main { display: flex; align-items: center; gap: 10px; padding: 11px 12px; min-height: 52px; }
@@ -1008,6 +1049,11 @@
       </button>
     </div>
     <div class="top-row-2" id="calControlsRow">
+      <div class="wk-nav-top">
+        <button type="button" class="icon-arr" id="prevStripTop" aria-label="Previous week">‹</button>
+        <strong id="stripLabelTop">This week</strong>
+        <button type="button" class="icon-arr" id="nextStripTop" aria-label="Next week">›</button>
+      </div>
       <button type="button" class="today-jump" id="jumpTodayBtn">Today</button>
       <div class="view-seg" id="calViewSeg">
         <button type="button" data-cview="day" class="on">Day</button>
@@ -1208,7 +1254,7 @@
       <button type="button" class="secondary-btn" id="restoreDismissedBtn" style="font-size:13px; color:var(--muted);">Restore Dismissed Calendar Tasks</button>
       <input type="file" id="importFileInput" accept="application/json" style="display:none;">
     </div>
-    <div class="app-version">Today app v5.38 · Dec 23, 2026</div>
+    <div class="app-version">Today app v5.39 · Dec 23, 2026</div>
   </section>
 </main>
 
@@ -2161,6 +2207,101 @@
     return failures;
   }
 
+  // ---------- Swipe and long-press ----------
+  // Horizontal swipes on a row. Vertical scrolling still works (touch-action: pan-y), and a swipe
+  // that starts right at the screen's edge is left alone (that's Safari's back gesture).
+  const EDGE_PX = 22;
+  let openSwipe = null;   // the row whose buttons are showing: { id, el, wrap, close }
+  function closeOpenSwipe(except) {
+    if (openSwipe && openSwipe.el !== except) { const o = openSwipe; openSwipe = null; o.close(); }
+  }
+  document.addEventListener("pointerdown", e => { if (openSwipe && !openSwipe.wrap.contains(e.target)) closeOpenSwipe(); }, true);
+  // opts: { wrap, fg, id, leftCommit(), rightCommit() or rightActsWidth, commitAt (share of the width) }
+  function attachHSwipe(opts) {
+    const { wrap, fg } = opts;
+    const commitAt = opts.commitAt || 0.4;
+    let x0 = 0, y0 = 0, mode = "", base = 0, dx = 0, pid = null, swallow = false;
+    const set = (x, anim) => {
+      fg.style.transition = anim ? "transform .22s cubic-bezier(0.3,0.8,0.3,1)" : "none";
+      fg.style.transform = x ? `translateX(${x}px)` : "";
+      wrap.classList.toggle("sw-l", x < 0);
+      wrap.classList.toggle("sw-r", x > 0);
+    };
+    const close = () => { base = 0; set(0, true); };
+    if (opts.rightActsWidth && opts.id && openSwipe && opts.id === openSwipe.id) {
+      // redrawn (a sync finished) while its buttons were showing: keep them showing
+      base = opts.rightActsWidth; set(base, false);
+      openSwipe = { id: opts.id, el: fg, wrap, close };
+    }
+    fg.addEventListener("pointerdown", e => {
+      if (e.button) return;
+      if (e.clientX < EDGE_PX || e.clientX > window.innerWidth - EDGE_PX) return;
+      x0 = e.clientX; y0 = e.clientY; mode = "maybe"; pid = e.pointerId; dx = base;
+    });
+    fg.addEventListener("pointermove", e => {
+      if (e.pointerId !== pid || !mode) return;
+      const mx = e.clientX - x0, my = e.clientY - y0;
+      if (mode === "maybe") {
+        if (Math.abs(my) > 10 && Math.abs(my) > Math.abs(mx)) { mode = ""; return; }
+        if (Math.abs(mx) < 10 || Math.abs(mx) < Math.abs(my) * 1.3) return;
+        mode = "drag";
+        closeOpenSwipe(fg);
+        try { fg.setPointerCapture(pid); } catch (err) {}
+        wrap.classList.add("swiping");
+      }
+      if (mode !== "drag") return;
+      const w = wrap.offsetWidth;
+      const maxR = opts.rightCommit ? w : (opts.rightActsWidth ? opts.rightActsWidth + 50 : 0);
+      dx = Math.max(opts.leftCommit ? -w : 0, Math.min(maxR, base + mx));
+      set(dx, false);
+      wrap.classList.toggle("sw-armed", (dx < 0 && opts.leftCommit && dx < -w * commitAt) || (dx > 0 && opts.rightCommit && dx > w * commitAt));
+    });
+    const end = e => {
+      if (e.pointerId !== pid) return;
+      const was = mode; mode = ""; pid = null;
+      if (was !== "drag") return;
+      swallow = true; setTimeout(() => { swallow = false; }, 400);
+      wrap.classList.remove("swiping", "sw-armed");
+      const w = wrap.offsetWidth;
+      if (e.type === "pointercancel") { if (openSwipe && openSwipe.el === fg) openSwipe = null; close(); return; }
+      if (opts.leftCommit && dx < -w * commitAt) {
+        set(-w, true);
+        setTimeout(() => { base = 0; swallow = false; opts.leftCommit(); }, 190);
+      } else if (opts.rightCommit && dx > w * commitAt) {
+        set(w, true);
+        setTimeout(() => { base = 0; swallow = false; opts.rightCommit(); }, 190);
+      } else if (opts.rightActsWidth && dx > 50) {
+        base = opts.rightActsWidth; set(base, true);
+        openSwipe = { id: opts.id, el: fg, wrap, close };
+      } else {
+        if (openSwipe && openSwipe.el === fg) openSwipe = null;
+        close();
+      }
+    };
+    fg.addEventListener("pointerup", end);
+    fg.addEventListener("pointercancel", end);
+    // the click that ends a swipe isn't a tap; a tap on a row with its buttons showing just closes them
+    fg.addEventListener("click", e => {
+      if (swallow) { e.stopPropagation(); e.preventDefault(); return; }
+      if (base) { e.stopPropagation(); e.preventDefault(); if (openSwipe && openSwipe.el === fg) openSwipe = null; close(); }
+    }, true);
+    return { close };
+  }
+  // Press and hold (about half a second) without moving
+  function attachLongPress(el, fire) {
+    let timer = null, x0 = 0, y0 = 0, fired = false;
+    const stop = () => { clearTimeout(timer); timer = null; };
+    el.addEventListener("pointerdown", e => {
+      if (e.button) return;
+      fired = false; x0 = e.clientX; y0 = e.clientY;
+      stop();
+      timer = setTimeout(() => { timer = null; fired = true; fire(); }, 480);
+    });
+    el.addEventListener("pointermove", e => { if (timer && Math.hypot(e.clientX - x0, e.clientY - y0) > 8) stop(); });
+    ["pointerup", "pointercancel", "pointerleave"].forEach(t => el.addEventListener(t, stop));
+    el.addEventListener("contextmenu", e => e.preventDefault());
+    el.addEventListener("click", e => { if (fired) { fired = false; e.stopPropagation(); e.preventDefault(); } }, true);
+  }
   function attachSwipe(el, onSwipe) {
     let sx = 0, sy = 0;
     el.addEventListener("touchstart", e => { sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, { passive: true });
@@ -3645,7 +3786,7 @@
       .sort((a, b) => Date.parse(a.doneAt) - Date.parse(b.doneAt))
       .forEach(st => {
         const t = Date.parse(st.doneAt);
-        out[st.id] = t > prev ? activeMs(preset, prev, t) : 0;
+        if (!st.skipped) out[st.id] = t > prev ? activeMs(preset, prev, t) : 0;
         prev = Math.max(prev, t);
       });
     return out;
@@ -3683,6 +3824,8 @@
     state.rampLog = (state.rampLog || []).filter(e => !(e.date === dateStr && e.preset === presetKey));
     const entry = { date: dateStr, preset: presetKey, startedAt: preset.startedAt, steps };
     if (preset.endedAt) entry.endedEarly = true;
+    const skipped = preset.steps.filter(st => st.skipped).map(st => st.text);
+    if (skipped.length) entry.skipped = skipped;
     state.rampLog.push(entry);
     if (state.rampLog.length > 150) state.rampLog = state.rampLog.slice(-150);
   }
@@ -3719,7 +3862,7 @@
     preset.endedAt = ""; preset.endReason = "";
     preset.startedAt = "";
     preset.pauses = [];
-    preset.steps.forEach(st => { st.done = false; st.doneAt = ""; });
+    preset.steps.forEach(st => { st.done = false; st.doneAt = ""; delete st.skipped; });
   }
   function markStep(preset, step, done) {
     const nowIso = new Date().toISOString();
@@ -3729,10 +3872,18 @@
       if (!startedToday(preset)) preset.startedAt = nowIso;
       step.done = true;
       step.doneAt = nowIso;
+      delete step.skipped;
     } else {
       step.done = false;
       step.doneAt = "";
+      delete step.skipped;
     }
+  }
+  // Skipped (swipe right on the routine card): the routine moves on, but the step doesn't count
+  // as done in Habits and its time isn't used for your usual step times.
+  function skipStep(preset, step) {
+    markStep(preset, step, true);
+    step.skipped = true;
   }
   // Today's routine on the timeline: real start/finish once started, estimate (from your history) before
   function routineBlock() {
@@ -3962,10 +4113,21 @@
   function habitStepsOn(ds) {
     if (ds === todayStr) {
       const { preset } = todaysRoutinePreset();
-      return preset && startedToday(preset) ? preset.steps.filter(st => st.done).map(st => st.text) : [];
+      return preset && startedToday(preset) ? preset.steps.filter(st => st.done && !st.skipped).map(st => st.text) : [];
     }
     const out = [];
     (state.rampLog || []).filter(e => e.date === ds).forEach(e => e.steps.forEach(st => out.push(st.text)));
+    return out;
+  }
+  // steps you dropped: routines ended early, plus steps skipped with a swipe (today's too)
+  function skipLog() {
+    const out = (state.rampEnds || []).slice();
+    (state.rampLog || []).forEach(e => { if (e.skipped && e.skipped.length) out.push({ date: e.date, preset: e.preset, skipped: e.skipped, reason: "" }); });
+    const { key, preset } = todaysRoutinePreset();
+    if (preset && startedToday(preset)) {
+      const sk = preset.steps.filter(st => st.skipped).map(st => st.text);
+      if (sk.length && !out.some(e => e.date === todayStr && e.preset === key && e.skipped === sk)) out.push({ date: todayStr, preset: key, skipped: sk, reason: "" });
+    }
     return out;
   }
   function habitStepDone(ds, re) { return habitStepsOn(ds).some(t => re.test(t || "")); }
@@ -4061,7 +4223,7 @@
     const nextTo = addDaysStr(todayStr, 6);
     const dueAhead = state.tasks.filter(t => !t.done && t.due && inRange(t.due, todayStr, nextTo));
     const socialDays = [...new Set(visibleEvents().filter(e => inRange(e.date, todayStr, nextTo) && isSocialEvent(e)).map(e => e.date))].sort();
-    const ends3 = (state.rampEnds || []).filter(e => inRange(e.date, addDaysStr(from, -14), to));
+    const ends3 = skipLog().filter(e => inRange(e.date, addDaysStr(from, -14), to));
     if (!rolling && !runs.length && !done.length && !ends3.some(e => inRange(e.date, from, to)) && !wkNights.length) return { thisWeek, empty: true };
 
     // ---- patterns: each one says what happened and what to try, with a way to check it next week
@@ -4226,7 +4388,7 @@
         detail = `${k} of ${need}${need < c.need ? " home" : ""} days`;
       }
       else if (c.type === "skip") {
-        k = (state.rampEnds || []).filter(e => inRange(e.date, from, to) && (e.skipped || []).includes(c.step)).length;
+        k = skipLog().filter(e => inRange(e.date, from, to) && (e.skipped || []).includes(c.step)).length;
         met = k <= c.max; detail = k ? `skipped ${k}×` : "not skipped";
       }
       lastTry = { text: rt.text, detail, met, kind: rt.kind };
@@ -4321,7 +4483,7 @@
         (new Date(e.startedAt).getHours() * 60 + new Date(e.startedAt).getMinutes()) <= toMins(state.presets[e.preset].launchTime) + 10).length;
       label = `${k} of ${c.need} days so far`;
     } else if (c.type === "skip") {
-      k = (state.rampEnds || []).filter(e => weekDays.includes(e.date) && (e.skipped || []).includes(c.step)).length;
+      k = skipLog().filter(e => weekDays.includes(e.date) && (e.skipped || []).includes(c.step)).length;
       label = k ? `Skipped ${k}× so far` : "Not skipped so far";
       return [{ text: label, tone: k > (c.max || 0) ? "no" : "ok" }];
     }
@@ -4895,7 +5057,8 @@
         const avgTotal = avgRoutineTotal(presetKey);
         badgeEl.textContent = `${total} steps`;
         titleEl.textContent = `1. ${activeSteps[0].text}`;
-        nextEl.textContent = avgTotal != null ? `Usually takes ${minsShort(est)} · tap Start when you begin` : "Tap Start when you begin - each step gets timed";
+        nextEl.textContent = "";
+        if (avgTotal != null) badgeEl.textContent = `${total} steps · ~${minsShort(est)}`;
         doneBtnEl.textContent = "Start";
         doneBtnEl.onclick = () => {
           preset.startedAt = new Date().toISOString();
@@ -4943,6 +5106,29 @@
         ));
       }
 
+      // swipe the current step: left = done, right = skip (only while the routine is running)
+      {
+        const rowBox = containerEl.querySelector(".seq-active-row");
+        const running = total > 0 && nextIdx !== -1 && isStarted && !endedToday(preset) && !isPaused(preset);
+        if (running && rowBox && !rowBox.parentElement.classList.contains("seq-sw")) {
+          const wrap = document.createElement("div");
+          wrap.className = "sw-wrap seq-sw";
+          rowBox.replaceWith(wrap);
+          const l = document.createElement("div"); l.className = "sw-bg sw-bg-left"; l.innerHTML = "<span>Done ✓</span>";
+          const r = document.createElement("div"); r.className = "sw-bg sw-bg-skip"; r.innerHTML = "<span>↷ Skip</span>";
+          wrap.append(l, r, rowBox);
+          attachHSwipe({ wrap, fg: rowBox, commitAt: 0.3,
+            leftCommit: () => { rowBox.style.transition = "none"; rowBox.style.transform = ""; doneBtnEl.click(); },
+            rightCommit: () => {
+              rowBox.style.transition = "none"; rowBox.style.transform = "";
+              const st = activeSteps.find(x => !x.done);
+              if (!st) return;
+              skipStep(preset, st);
+              saveState(); renderAll(); postStatusNow();
+              toast(`Skipped “${st.text}”`, () => { markStep(preset, st, false); saveState(); renderAll(); postStatusNow(); });
+            } });
+        }
+      }
       animateSeqCard(containerEl, presetKey, activeSteps, nextIdx, isStarted);
       const drawer = containerEl.querySelector("#seqDrawer");
       const drawerToggle = containerEl.querySelector("#toggleSeqDrawer");
@@ -5463,6 +5649,7 @@
           openEventSheet(originalOf(ev));
         }
       };
+      if (!ev.isSeq) attachLongPress(blk, () => openEventMenu(originalOf(ev), blk));
       canvas.appendChild(blk);
     });
 
@@ -5524,6 +5711,7 @@
     const sun = addDaysStr(mon, 6);
     const fmtShort = (ds) => parseDateStr(ds).toLocaleDateString(undefined, { month: "short", day: "numeric" });
     $("stripLabel").textContent = mon === weekStartOf(todayStr) ? "This week" : `${fmtShort(mon)} - ${fmtShort(sun)}`;
+    if ($("stripLabelTop")) $("stripLabelTop").textContent = $("stripLabel").textContent;
     for (let i = 0; i < 7; i++) {
       const ds = addDaysStr(mon, i);
       const dt = parseDateStr(ds);
@@ -5863,6 +6051,17 @@
     renderAll();
   }
 
+  function moveTaskDue(t, due) {
+    // Automatic tasks are rebuilt from your calendar on every sync, so remember the new date
+    // (it holds until the original deadline itself changes)
+    if (t.isAuto) {
+      state.autoDueOverrides = state.autoDueOverrides || {};
+      state.autoDueOverrides[t.id] = { due, from: t.srcDue !== undefined ? t.srcDue : (t.due || ""), at: Date.now() };
+    }
+    t.due = due;
+    if (t.gtaskId) { queueTaskStatus(t); setTimeout(() => { if (pendingCount()) syncNow(true); }, 1500); } // move it in Google Tasks too
+    saveState(); renderAll();
+  }
   function buildTaskRow(t, bkt) {
     const row = document.createElement("div");
     row.dataset.taskId = t.id;
@@ -5942,7 +6141,30 @@
       tm.onclick = (e) => { e.stopPropagation(); toggleTaskTimer(t); };
       main.append(tm);
     }
-    row.appendChild(main);
+    // swipe left = done, swipe right = Tomorrow / Delete
+    const sw = document.createElement("div");
+    sw.className = "sw-wrap";
+    const bgDone = document.createElement("div");
+    bgDone.className = "sw-bg sw-bg-left";
+    bgDone.innerHTML = t.done ? "<span>↺ Not done</span>" : "<span>Done ✓</span>";
+    const bgActs = document.createElement("div");
+    bgActs.className = "sw-bg sw-bg-right";
+    const tmw = document.createElement("button");
+    tmw.type = "button"; tmw.className = "sw-act"; tmw.textContent = "Tomorrow";
+    tmw.onclick = e => {
+      e.stopPropagation(); openSwipe = null;
+      const was = t.due || "";
+      moveTaskDue(t, addDaysStr(todayStr, 1));
+      toast("Moved to tomorrow", () => { moveTaskDue(t, was); });
+    };
+    const dlw = document.createElement("button");
+    dlw.type = "button"; dlw.className = "sw-act del"; dlw.textContent = "Delete";
+    if (!t.done) bgActs.append(tmw);
+    bgActs.append(dlw);
+    sw.append(bgDone, bgActs, main);
+    row.appendChild(sw);
+    attachHSwipe({ wrap: sw, fg: main, id: "task:" + t.id, rightActsWidth: t.done ? 92 : 176, commitAt: 0.38,
+      leftCommit: () => { main.style.transition = "none"; main.style.transform = ""; sw.classList.remove("sw-l"); chk.click(); } });
 
     const drawer = document.createElement("div");
     drawer.className = "task-drawer";
@@ -5968,17 +6190,7 @@
     const dueInp = document.createElement("input");
     dueInp.type = "date";
     dueInp.value = t.due || "";
-    dueInp.onchange = () => {
-      // Automatic tasks are rebuilt from your calendar on every sync, so remember the new date
-      // (it holds until the original deadline itself changes)
-      if (t.isAuto) {
-        state.autoDueOverrides = state.autoDueOverrides || {};
-        state.autoDueOverrides[t.id] = { due: dueInp.value, from: t.srcDue !== undefined ? t.srcDue : (t.due || ""), at: Date.now() };
-      }
-      t.due = dueInp.value;
-      if (t.gtaskId) { queueTaskStatus(t); setTimeout(() => { if (pendingCount()) syncNow(true); }, 1500); } // move it in Google Tasks too
-      saveState(); renderAll();
-    };
+    dueInp.onchange = () => { moveTaskDue(t, dueInp.value); };
 
     const catSel = document.createElement("select");
     Object.entries(CAT_LABEL).forEach(([k, v]) => {
@@ -6076,6 +6288,7 @@
     delBtn.type = "button";
     delBtn.className = "del-btn";
     delBtn.textContent = "Delete";
+    dlw.onclick = e => { e.stopPropagation(); openSwipe = null; delBtn.onclick(); };
     delBtn.onclick = () => {
       captureUndoSnapshot("Deleted task");
       if (reminderEventFor(t)) setTaskReminder(t, "");
@@ -6371,6 +6584,7 @@
   if (isDesktop) setTimeout(() => switchTab("Calendar"), 0);
 
   function switchTab(tabName) {
+    requestAnimationFrame(() => fitCalendar());
     if (isDesktop) {
       // the calendar is always on screen; the buttons choose what's in the right column
       if (tabName === "Tasks" || tabName === "Settings" || tabName === "Habits") sidebarTab = tabName === sidebarTab && tabName !== "Tasks" ? "Tasks" : tabName;
@@ -7023,6 +7237,98 @@
     else toast(`${kind} saved to Google`);
   }
 
+  // ---------- Long-press menu on an event ----------
+  // Changes wait 5 seconds before going to Google, so Undo is clean
+  function evChangeWithUndo(label, mutate) {
+    const before = { events: JSON.parse(JSON.stringify(state.events)), tasks: JSON.parse(JSON.stringify(state.tasks)), outbox: JSON.parse(JSON.stringify(state.outbox)) };
+    const opsBefore = new Set(state.outbox.map(o => o.opId));
+    mutate();
+    const newOps = state.outbox.filter(o => !opsBefore.has(o.opId)).map(o => o.opId);
+    saveState(); renderAll();
+    const timer = setTimeout(() => { if (pendingCount()) syncNow(true); }, 5200);
+    toast(label, () => {
+      clearTimeout(timer);
+      if (newOps.every(id => state.outbox.some(o => o.opId === id) && !inFlightOpIds.has(id))) {
+        state.events = before.events; state.tasks = before.tasks; state.outbox = before.outbox;
+        saveState("Undone");
+      } else toast("Already saved to Google - change it back from the event");
+      renderAll();
+    });
+  }
+  function closeEventMenu() {
+    document.querySelectorAll(".lp-dim, .lp-lift, .lp-menu").forEach(x => x.remove());
+  }
+  function openEventMenu(ev, blk) {
+    if (!ev) return;
+    ev = (state.events || []).find(x => x.id === ev.id) || ev;   // the stored event, not a drawn copy
+    closeEventMenu();
+    const r = blk.getBoundingClientRect();
+    const dim = document.createElement("div"); dim.className = "lp-dim";
+    dim.onclick = closeEventMenu;
+    const lift = blk.cloneNode(true); lift.classList.add("lp-lift");
+    Object.assign(lift.style, { position: "fixed", left: r.left + "px", top: r.top + "px", width: r.width + "px", height: r.height + "px" });
+    lift.onclick = closeEventMenu;
+    const m = document.createElement("div"); m.className = "lp-menu"; m.setAttribute("role", "menu");
+    const hd = document.createElement("div"); hd.className = "lp-hd";
+    hd.textContent = ev.allDay ? ev.title : `${ev.title} · ${fmt12(ev.start)} – ${fmt12(ev.realEnd || ev.end)}`;
+    m.appendChild(hd);
+    const item = (label, ic, fn, cls) => {
+      const b = document.createElement("button"); b.type = "button"; b.className = "lp-item" + (cls ? " " + cls : ""); b.setAttribute("role", "menuitem");
+      const a = document.createElement("span"); a.textContent = label;
+      const i = document.createElement("span"); i.className = "lp-ic"; i.textContent = ic;
+      b.append(a, i); b.onclick = () => { closeEventMenu(); fn(); };
+      m.appendChild(b); return b;
+    };
+    const series = Boolean(ev.seriesId);
+    item("Open", "✎", () => openEventSheet(ev));
+    if (!ev.readOnly) {
+      item(series ? "Tomorrow, same time (just this one)" : "Tomorrow, same time", "→", () => evChangeWithUndo("Moved to tomorrow", () => {
+        // a late-night event shows as two pieces; the next sync redraws them on the new dates
+        state.events = state.events.filter(x => x === ev || !(ev.gcalId && x.gcalId === ev.gcalId));
+        ev.date = addDaysStr(ev.date, 1);
+        queueEventPatch(ev);
+      }));
+      item("Duplicate", "⧉", () => evChangeWithUndo("Duplicated", () => {
+        const id = createEventLocal({ title: ev.title, date: ev.date, start: ev.start, end: ev.end, realEnd: ev.realEnd, allDay: ev.allDay, location: ev.location, cal: ev.cal, reminder: ev.reminder, tag: ev.tag, commuteMode: ev.commuteMode });
+        const copy = state.events.find(x => x.id === id);
+        if (copy && ev.calendarId) copy.calendarId = ev.calendarId;
+      }));
+      if (!series) item("Make it a task", "☐", () => evChangeWithUndo("Turned into a task", () => { taskFromEvent(ev); removeEventEverywhere(ev); }));
+      item("Delete", "🗑", () => {
+        if (!series) { deleteEventWithUndo(ev, false); return; }
+        // a repeating event: just this one, or this and the rest?
+        openEventMenu(ev, blk);
+        const mm = document.querySelector(".lp-menu");
+        mm.querySelectorAll(".lp-item").forEach(x => x.remove());
+        [["Delete this event", false], ["Delete this and all after", true]].forEach(([label, following]) => {
+          const b = document.createElement("button"); b.type = "button"; b.className = "lp-item del"; b.setAttribute("role", "menuitem");
+          b.textContent = label;
+          b.onclick = () => { closeEventMenu(); deleteEventWithUndo(ev, following); };
+          mm.appendChild(b);
+        });
+        placeEventMenu(mm, r);
+      }, "del");
+    } else {
+      const ro = document.createElement("div"); ro.className = "lp-note"; ro.textContent = "This calendar is view-only";
+      m.appendChild(ro);
+    }
+    document.body.append(dim, lift, m);
+    placeEventMenu(m, r);
+    requestAnimationFrame(() => { dim.classList.add("in"); m.classList.add("in"); lift.classList.add("in"); });
+  }
+  function placeEventMenu(m, r) {
+    const W = Math.min(260, window.innerWidth - 24);
+    m.style.width = W + "px";
+    const H = m.offsetHeight;
+    const nav = document.querySelector(".bottom-nav");
+    const floor = (nav ? nav.getBoundingClientRect().top : window.innerHeight) - 8;
+    let top = r.bottom + 8;
+    if (top + H > floor) top = Math.max(12, r.top - H - 8);
+    if (top + H > floor) top = Math.max(12, floor - H);
+    const left = Math.max(12, Math.min(window.innerWidth - W - 12, r.right - W));
+    Object.assign(m.style, { left: left + "px", top: top + "px" });
+  }
+  document.addEventListener("keydown", e => { if (e.key === "Escape") closeEventMenu(); });
   function setScope(v) {
     selectedEvScope = v;
     document.querySelectorAll("#evScopeRow button").forEach(b => b.classList.toggle("on", b.dataset.scope === v));
@@ -7115,10 +7421,14 @@
     if (!editingEventId) return;
     const target = state.events.find(x => x.id === editingEventId);
     if (!target) return;
+    closeAddSheet();
+    deleteEventWithUndo(target, selectedEvScope === "following");
+  };
+  function deleteEventWithUndo(target, wantFollowing) {
     if (target.readOnly) { toast("That calendar is view-only"); return; }
     const before = { events: JSON.parse(JSON.stringify(state.events)), outbox: JSON.parse(JSON.stringify(state.outbox)) };
     const outboxBefore = new Set(state.outbox.map(o => o.opId));
-    const following = selectedEvScope === "following" && target.seriesId && target.gcalId;
+    const following = wantFollowing && target.seriesId && target.gcalId;
     let gone = new Set();
     if (following) {
       gone = new Set(laterInSeries(target, target.date).map(x => x.id));
@@ -7132,7 +7442,6 @@
     // Remove every day of a multi-day event (and, for "all after", the later repeats)
     state.events = state.events.filter(x => x.id !== target.id && !gone.has(x.id) && !(target.gcalId && x.gcalId === target.gcalId));
     saveState();
-    closeAddSheet();
     renderAll();
     // Wait 5 seconds before telling Google, so Undo is clean
     const timer = setTimeout(() => { if (pendingCount()) syncNow(true); }, 5200);
@@ -7155,7 +7464,7 @@
       }
       renderAll();
     });
-  };
+  }
 
   document.querySelectorAll("#tkDateChips .qchip").forEach(c => {
     c.onclick = () => {
@@ -7397,6 +7706,7 @@
     }
     popInJustAdded();
     postStatusSoon();
+    requestAnimationFrame(fitCalendar);
   }
 
   // Share routine + urgent tasks with the home-screen widget (via your Apps Script)
@@ -7568,6 +7878,47 @@
   }
   $("prevStripBtn").onclick = () => shiftWeek(-1);
   $("nextStripBtn").onclick = () => shiftWeek(1);
+  $("prevStripTop").onclick = () => shiftWeek(-1);
+  $("nextStripTop").onclick = () => shiftWeek(1);
+  // On the phone's Day view the page itself doesn't scroll: the day schedule stretches to the
+  // bottom bar and scrolls inside. If what's above it gets too tall (a long Urgent list opened),
+  // it goes back to a normal scrolling page so nothing is cut off.
+  const FIT_MIN_PX = 240;
+  let fitObs = null;
+  function fitCalendar() {
+    const b = document.body;
+    const sc = document.querySelector("#dayMainMount #calScroll");
+    const on = !isDesktop && activeTab === "Calendar" && (state.calSubView || "day") === "day" && sc;
+    if (!on) {
+      b.classList.remove("cal-fit");
+      if (sc) sc.style.height = "";
+      return;
+    }
+    b.classList.add("cal-fit");
+    const wrap = sc.closest(".cal-wrap") || sc.parentElement;
+    const nav = document.querySelector(".bottom-nav");
+    const floor = (nav ? nav.getBoundingClientRect().top : window.innerHeight) - 10;
+    const below = wrap.getBoundingClientRect().bottom - sc.getBoundingClientRect().bottom;
+    if (window.scrollY) window.scrollTo(0, 0);
+    const avail = Math.floor(floor - sc.getBoundingClientRect().top - below);
+    if (avail < FIT_MIN_PX) {
+      b.classList.remove("cal-fit");
+      sc.style.height = "";
+    } else sc.style.height = avail + "px";
+    // whatever sits above the schedule can change height (routine card, Urgent list): refit then
+    if (typeof ResizeObserver !== "undefined") {
+      if (!fitObs) fitObs = new ResizeObserver(() => requestAnimationFrame(fitCalendar));
+      fitObs.disconnect();
+      const above = [document.querySelector("header.topbar"), $("weekStrip")];
+      const mount = $("dayMainMount");
+      if (mount) [...mount.children].forEach(c => { if (c !== wrap && !c.contains(wrap)) above.push(c); });
+      const dm = mount && mount.firstElementChild; // the day schedule's own blocks
+      if (dm) [...dm.children].forEach(c => { if (c !== wrap) above.push(c); });
+      above.filter(Boolean).forEach(x => fitObs.observe(x));
+    }
+  }
+  window.addEventListener("resize", () => requestAnimationFrame(fitCalendar));
+  if (window.visualViewport) window.visualViewport.addEventListener("resize", () => requestAnimationFrame(fitCalendar));
   attachSwipe($("weekStrip"), shiftWeek);
   window.addEventListener("online", autoSyncIfPossible);
 
