@@ -559,10 +559,13 @@
   .wk-nav-top strong { font-size: 13px; white-space: nowrap; }
   .wk-nav-top .icon-arr { width: 30px; }
   body.cal-fit, html:has(body.cal-fit) { overflow: hidden; overscroll-behavior: none; }
-  body.cal-fit .strip-nav { display: none; }
-  body.cal-fit .wk-nav-top { display: flex; }
-  body.cal-fit .top-row-2 { gap: 6px; }
-  body.cal-fit .view-seg button { padding: 5px 8px; }
+  body.cal-fit { padding-bottom: 0; }
+  body.cal-compact .strip-nav { display: none; }
+  body.cal-compact .wk-nav-top { display: flex; }
+  body.cal-compact .top-row-2 { gap: 6px; }
+  body.cal-compact .view-seg button { padding: 5px 8px; }
+  body.cal-compact #dayMainMount .cal-header-bar { display: none; }
+  #calScroll { overscroll-behavior: contain; }
   .step-next:empty { display: none; }
   @media (prefers-reduced-motion: reduce) { .lp-dim, .lp-menu, .lp-lift { transition: none; } }
   .task-row { border-top: 1px solid var(--line); }
@@ -1254,7 +1257,7 @@
       <button type="button" class="secondary-btn" id="restoreDismissedBtn" style="font-size:13px; color:var(--muted);">Restore Dismissed Calendar Tasks</button>
       <input type="file" id="importFileInput" accept="application/json" style="display:none;">
     </div>
-    <div class="app-version">Today app v5.39 · Dec 23, 2026</div>
+    <div class="app-version">Today app v5.40 · Dec 23, 2026</div>
   </section>
 </main>
 
@@ -2817,10 +2820,12 @@
     const prev = lastSeq; lastSeq = now;
     // progress bar (only once the routine has started)
     let bar = card.querySelector(".seq-prog");
+    // keep the bar out of the swipe area (it doesn't move with the step)
+    if (bar && bar.parentElement && bar.parentElement.classList.contains("seq-sw")) bar.parentElement.after(bar);
     if (started && total > 0) {
       if (!bar) {
         bar = document.createElement("div"); bar.className = "seq-prog"; bar.appendChild(document.createElement("i"));
-        const top = card.querySelector(".seq-active-row"); if (top) top.after(bar); else card.appendChild(bar);
+        const top = card.querySelector(".seq-sw") || card.querySelector(".seq-active-row"); if (top) top.after(bar); else card.appendChild(bar);
       }
       const fill = bar.firstChild;
       const pct = Math.round((done / total) * 100);
@@ -7883,18 +7888,26 @@
   // On the phone's Day view the page itself doesn't scroll: the day schedule stretches to the
   // bottom bar and scrolls inside. If what's above it gets too tall (a long Urgent list opened),
   // it goes back to a normal scrolling page so nothing is cut off.
-  const FIT_MIN_PX = 240;
+  const FIT_MIN_PX = 150;
+  // iPhone Safari lets the whole page bounce-scroll even with overflow hidden: while the
+  // calendar fills the screen, a drag anywhere else doesn't move the page
+  document.addEventListener("touchmove", e => {
+    if (!document.body.classList.contains("cal-fit")) return;
+    const t = e.target;
+    if (t.closest && t.closest("#calScroll, .sheet, .add-sheet, [role=dialog], .lp-menu, #todayUrgentList, #seqDrawer, .modal")) return;
+    if (e.cancelable) e.preventDefault();
+  }, { passive: false });
   let fitObs = null;
   function fitCalendar() {
     const b = document.body;
     const sc = document.querySelector("#dayMainMount #calScroll");
     const on = !isDesktop && activeTab === "Calendar" && (state.calSubView || "day") === "day" && sc;
     if (!on) {
-      b.classList.remove("cal-fit");
+      b.classList.remove("cal-fit", "cal-compact");
       if (sc) sc.style.height = "";
       return;
     }
-    b.classList.add("cal-fit");
+    b.classList.add("cal-compact", "cal-fit");
     const wrap = sc.closest(".cal-wrap") || sc.parentElement;
     const nav = document.querySelector(".bottom-nav");
     const floor = (nav ? nav.getBoundingClientRect().top : window.innerHeight) - 10;
@@ -7904,7 +7917,12 @@
     if (avail < FIT_MIN_PX) {
       b.classList.remove("cal-fit");
       sc.style.height = "";
-    } else sc.style.height = avail + "px";
+    } else {
+      sc.style.height = avail + "px";
+      // anything left over (margins under the schedule) still mustn't make the page scrollable
+      const extra = document.documentElement.scrollHeight - window.innerHeight;
+      if (extra > 0) sc.style.height = Math.max(FIT_MIN_PX, avail - extra) + "px";
+    }
     // whatever sits above the schedule can change height (routine card, Urgent list): refit then
     if (typeof ResizeObserver !== "undefined") {
       if (!fitObs) fitObs = new ResizeObserver(() => requestAnimationFrame(fitCalendar));
