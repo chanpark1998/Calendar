@@ -872,6 +872,27 @@
   .wr-labs { display: flex; gap: 4px; font-size: 10px; color: var(--muted); }
   .wr-labs span { flex: 1; text-align: center; }
   .hb-card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; margin-bottom: 12px; }
+  .hb-card.cn { padding: 10px 14px 12px; }
+  .cn-top { display: flex; align-items: center; gap: 6px; }
+  .cn-head { flex: 1; display: flex; align-items: center; gap: 8px; background: none; border: 0; padding: 2px 0; color: var(--ink); font: inherit; text-align: left; cursor: pointer; min-height: 32px; }
+  .cn-title { font-size: 13px; font-weight: 600; flex: 1; }
+  .cn-badge { font-size: 11px; color: var(--sage); background: var(--sage-soft); border-radius: 6px; padding: 2px 6px; white-space: nowrap; }
+  .cn-chev { color: var(--muted); font-size: 12px; transition: transform .25s; }
+  .cn.rolled .cn-chev { transform: rotate(-90deg); }
+  .cn-refresh { background: none; border: 1px solid var(--line); border-radius: 8px; color: var(--muted); width: 30px; height: 30px; font-size: 15px; line-height: 1; cursor: pointer; }
+  .cn-refresh.spin { animation: cnSpin .8s linear infinite; }
+  @keyframes cnSpin { to { transform: rotate(360deg); } }
+  .cn-hl { font-size: 14px; line-height: 1.45; margin: 6px 0 2px; }
+  .cn-pts { margin: 6px 0 4px 18px; padding: 0; font-size: 13px; line-height: 1.45; color: var(--muted); }
+  .cn-pts li { margin: 3px 0; }
+  .cn-try { background: var(--amber-soft); border-radius: 10px; padding: 8px 10px; margin-top: 8px; }
+  .cn-try-t { font-size: 13px; line-height: 1.4; }
+  .cn-try-t b { color: var(--amber); font-weight: 600; }
+  .cn-try .hb-pills { margin-top: 6px; }
+  .cn-why { font-size: 12px; color: var(--muted); margin-top: 6px; line-height: 1.4; }
+  .cn-meta { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 11px; color: var(--muted); margin-top: 8px; }
+  .cn-wait { font-size: 11px; color: var(--muted); margin-top: 8px; line-height: 1.4; }
+  .cn-link { background: none; border: 0; padding: 0; color: var(--sage); font: inherit; text-decoration: underline; cursor: pointer; }
   .hb-card.try { background: var(--amber-soft); border-color: color-mix(in srgb, var(--amber) 30%, transparent); }
   .hb-lbl { font-size: 11px; color: var(--muted); letter-spacing: 0.04em; }
   .hb-t { font-size: 15px; font-weight: 600; margin: 3px 0 7px; line-height: 1.35; }
@@ -1187,7 +1208,7 @@
       <button type="button" class="secondary-btn" id="restoreDismissedBtn" style="font-size:13px; color:var(--muted);">Restore Dismissed Calendar Tasks</button>
       <input type="file" id="importFileInput" accept="application/json" style="display:none;">
     </div>
-    <div class="app-version">Today app v5.37 · Dec 23, 2026</div>
+    <div class="app-version">Today app v5.38 · Dec 23, 2026</div>
   </section>
 </main>
 
@@ -2798,6 +2819,7 @@
     const failures = applyOpResults(ops, res.results || []);
     handleCloud(res.cloud);   // settings from Drive first, so Google data is merged on top
     ingestRemote(res);
+    if ("coach" in res) takeCoachNote(res.coach);
     state.lastSyncAt = new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
     applyAutoRampIfNeeded(false);
     saveState();
@@ -4441,13 +4463,15 @@
     habitsIntro = false;
     const el = (tag, cls, text) => { const x = document.createElement(tag); if (cls) x.className = cls; if (text != null) x.textContent = text; return x; };
     const card = (cls) => { const c = el("div", "hb-card" + (cls ? " " + cls : "")); mount.appendChild(c); return c; };
-    renderWeeklyReview(mount);
+    const coach = coachForWeek();
+    if (coach) renderCoachCard(mount, coach, el);
+    else renderWeeklyReview(mount);
     renderAwayBar(mount, el);
 
-    // this week's try
+    // this week's try (inside the coach card when there is one)
     const thisWeek = reviewMonday(todayStr);
     const rt = state.reviewTry && state.reviewTry.week === thisWeek ? state.reviewTry : null;
-    const tc = card(rt ? "try" : "");
+    const tc = coach ? document.createElement("div") : card(rt ? "try" : "");
     tc.appendChild(el("div", "hb-lbl", "THIS WEEK'S TRY"));
     if (rt) {
       const t = el("div", "hb-t");
@@ -4458,6 +4482,14 @@
       tryProgress(rt).forEach(p => pw.appendChild(el("span", "hb-pill " + p.tone, p.text)));
       tc.appendChild(pw);
     } else tc.appendChild(el("div", "hb-empty", "Your Monday review picks one thing to try each week. It shows up here so you can check it off as the week goes."));
+    // Claude's note for this week hasn't come in: say why the app's own read is showing
+    if (!coach && state.coachEver && todayStr >= thisWeek) {
+      const ln = el("div", "cn-wait");
+      ln.append(document.createTextNode(navigator.onLine === false ? "Offline: showing the app's own read. Claude's note loads when you're back online. " : "Claude's note for this week isn't in yet; showing the app's own read. "));
+      const rb = el("button", "cn-link", "Check now"); rb.type = "button"; rb.onclick = () => refreshCoach(rb);
+      ln.appendChild(rb);
+      tc.appendChild(ln);
+    }
 
     // two-week habit grid
     const gc = card();
@@ -4566,6 +4598,143 @@
   }
 
   let reviewOpen = false;
+
+  // ---------- Weekly coach note (Claude, Sunday night) ----------
+  // A Sunday-night Claude run reads your week and saves a note to Drive; it comes down with each
+  // sync and becomes the week's review. Without one (offline, or no run), the app's rules fill in.
+  const COACH_CHECKS = ["onTime", "nights7", "window", "asleepBy", "skip", "gap", "jetlag"];
+  function cleanCoachNote(n) {
+    if (!n || typeof n !== "object" || !/^\d{4}-\d{2}-\d{2}$/.test(String(n.week || ""))) return null;
+    const str = (v, max) => String(v == null ? "" : v).replace(/\s+/g, " ").trim().slice(0, max);
+    const out = {
+      week: reviewMonday(String(n.week)),
+      writtenAt: str(n.writtenAt, 40),
+      away: Boolean(n.away),
+      headline: str(n.headline, 220),
+      points: (Array.isArray(n.points) ? n.points : []).map(x => str(x, 260)).filter(Boolean).slice(0, 4),
+      lastTry: str(n.lastTry, 200),
+      try: null
+    };
+    if (n.try && typeof n.try === "object" && str(n.try.text, 10)) {
+      const c = n.try.check && typeof n.try.check === "object" && COACH_CHECKS.includes(n.try.check.type) ? n.try.check : null;
+      let check = null;
+      if (c) {
+        const num = (v, lo, hi) => Math.max(lo, Math.min(hi, Math.round(Number(v) || 0)));
+        check = { type: c.type };
+        if ("need" in c) check.need = num(c.need, 1, 7);
+        if ("max" in c) check.max = num(c.max, 0, 600);
+        if ("by" in c) check.by = num(c.by, 0, 36 * 60);
+        if ("lo" in c) check.lo = num(c.lo, 0, 36 * 60);
+        if ("hi" in c) check.hi = num(c.hi, 0, 36 * 60);
+        if (c.step) check.step = str(c.step, 80);
+        if (Array.isArray(c.nights)) check.nights = c.nights.map(String).filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d)).slice(0, 7);
+        const bad = (["onTime", "nights7", "window", "gap"].includes(check.type) && !check.need) || (check.type === "asleepBy" && (!check.nights || !check.nights.length || !("by" in check)))
+          || (check.type === "skip" && !check.step) || (check.type === "window" && !("lo" in check && "hi" in check));
+        if (bad) check = null;
+      }
+      out.try = { text: str(n.try.text, 160), why: str(n.try.why, 240), check };
+    }
+    if (!out.headline && !out.points.length && !out.try) return null;
+    return out;
+  }
+  function takeCoachNote(raw) {
+    const n = cleanCoachNote(raw);
+    if (!n) return false;
+    const fresh = JSON.stringify(n) !== JSON.stringify(state.coachNote || null);
+    state.coachNote = n;
+    state.coachEver = true;
+    // this week's try comes from Claude's note (once per note, so it doesn't fight the rules' pick)
+    if (n.try && n.week === reviewMonday(todayStr)) {
+      const rt = state.reviewTry;
+      if (!rt || rt.week !== n.week || (rt.src !== "coach" || rt.text !== n.try.text)) {
+        state.reviewTry = { week: n.week, kind: n.try.check ? n.try.check.type : "coach", text: n.try.text, check: n.try.check, at: Date.now(), src: "coach" };
+        markCloudDirty();
+      }
+    }
+    return fresh;
+  }
+  function coachForWeek() {
+    const n = state.coachNote;
+    return n && n.week === reviewMonday(todayStr) ? n : null;
+  }
+  async function refreshCoach(btn) {
+    if (!backendReady()) { toast("Connect Google in Settings first"); return; }
+    if (btn) { btn.disabled = true; btn.classList.add("spin"); }
+    const r = await callBackend("coach.get");
+    if (btn) { btn.disabled = false; btn.classList.remove("spin"); }
+    if (!r || !r.ok) { toast(r && r.offline ? "Offline - try again when you're connected" : "Couldn't check for a note"); return; }
+    const had = coachForWeek();
+    const fresh = r.coach ? takeCoachNote(r.coach) : false;
+    saveState();
+    if (fresh && coachForWeek()) { coachRolled = null; toast("New note from Claude"); renderAll(); }
+    else toast(coachForWeek() || had ? "Up to date. Next note Sunday night." : "No note for this week yet");
+  }
+  let coachRolled = null;   // null = follow what you last chose for this week
+  function renderCoachCard(mount, n, el) {
+    // opens by itself the first time a week's note shows; after that it stays the way you left it
+    const seen = state.coachSeenWeek === n.week;
+    const rolled = coachRolled != null ? coachRolled : (seen ? Boolean(state.coachRolled) : false);
+    if (!seen) {
+      state.coachSeenWeek = n.week; state.coachRolled = false; saveState();
+      const hb = document.querySelector('.nav-btn[data-tab="Habits"]'); if (hb) hb.classList.remove("has-dot");
+    }
+    state.lastReviewWeek = n.week;
+    const card = el("div", "hb-card cn" + (rolled ? " rolled" : ""));
+    const head = el("button", "cn-head");
+    head.type = "button";
+    head.setAttribute("aria-expanded", String(!rolled));
+    const mon = parseDateStr(addDaysStr(n.week, -7)).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+    head.append(el("span", "cn-title", `Week of ${mon} · review`), el("span", "cn-badge", "by Claude"), el("span", "cn-chev", "▾"));
+    const rb = el("button", "cn-refresh", "↻");
+    rb.type = "button"; rb.setAttribute("aria-label", "Check for a newer note");
+    rb.onclick = e => { e.stopPropagation(); refreshCoach(rb); };
+    const top = el("div", "cn-top");
+    top.append(head, rb);
+    card.appendChild(top);
+    const body = el("div", "cn-body");
+    body.hidden = rolled;
+    if (n.headline) body.appendChild(el("div", "cn-hl", n.headline));
+    if (n.points.length) {
+      const ul = el("ul", "cn-pts");
+      n.points.forEach(p => ul.appendChild(el("li", "", p)));
+      body.appendChild(ul);
+    }
+    card.appendChild(body);
+    const rt = state.reviewTry && state.reviewTry.week === n.week ? state.reviewTry : null;
+    const tryText = rt ? rt.text : n.try ? n.try.text : "";
+    if (tryText) {
+      const tb = el("div", "cn-try");
+      const t = el("div", "cn-try-t");
+      t.append(el("b", "", n.away ? "This week: " : "Try: "), document.createTextNode(tryText));
+      tb.appendChild(t);
+      if (rt && rt.check) {
+        const pw = el("div", "hb-pills");
+        tryProgress(rt).forEach(p => pw.appendChild(el("span", "hb-pill " + p.tone, p.text)));
+        if (pw.childNodes.length) tb.appendChild(pw);
+      }
+      card.appendChild(tb);
+    }
+    const foot = el("div", "cn-foot");
+    foot.hidden = rolled;
+    if (n.try && n.try.why) foot.appendChild(el("div", "cn-why", n.try.why));
+    const meta = el("div", "cn-meta");
+    if (n.lastTry) meta.appendChild(el("span", "", `Last week's try: ${n.lastTry}`));
+    const when = Date.parse(n.writtenAt);
+    meta.appendChild(el("span", "cn-when", isNaN(when) ? "From Claude" : "From Claude · " + new Date(when).toLocaleString(undefined, { weekday: "short", hour: "numeric", minute: "2-digit" })));
+    foot.appendChild(meta);
+    card.appendChild(foot);
+    head.onclick = () => {
+      const nowRolled = !card.classList.contains("rolled");
+      coachRolled = nowRolled; state.coachRolled = nowRolled; saveState();
+      card.classList.toggle("rolled", nowRolled);
+      head.setAttribute("aria-expanded", String(!nowRolled));
+      [body, foot].forEach(x => {
+        if (nowRolled) collapseEl(x, () => { x.hidden = true; });
+        else { x.hidden = false; expandEl(x); }
+      });
+    };
+    mount.appendChild(card);
+  }
   function renderWeeklyReview(mount) {
     const rv = buildWeeklyReview();
     if (!rv) return;
@@ -7221,7 +7390,11 @@
     if (activeTab === "Settings" || (isDesktop && sidebarTab === "Settings")) renderSettingsView();
     if (activeTab === "Habits" || (isDesktop && sidebarTab === "Habits")) renderHabitsView();
     const hbBtn = document.querySelector('.nav-btn[data-tab="Habits"]');
-    if (hbBtn) { const rvw = buildWeeklyReview(); hbBtn.classList.toggle("has-dot", Boolean(rvw && !rvw.empty)); }
+    if (hbBtn) {
+      const cn = coachForWeek();
+      const rvw = cn ? null : buildWeeklyReview();
+      hbBtn.classList.toggle("has-dot", cn ? state.coachSeenWeek !== cn.week : Boolean(rvw && !rvw.empty));
+    }
     popInJustAdded();
     postStatusSoon();
   }
