@@ -1187,7 +1187,7 @@
       <button type="button" class="secondary-btn" id="restoreDismissedBtn" style="font-size:13px; color:var(--muted);">Restore Dismissed Calendar Tasks</button>
       <input type="file" id="importFileInput" accept="application/json" style="display:none;">
     </div>
-    <div class="app-version">Today app v5.36 · Dec 22, 2026</div>
+    <div class="app-version">Today app v5.37 · Dec 23, 2026</div>
   </section>
 </main>
 
@@ -1933,22 +1933,31 @@
   }
 
   // ---------- Google backend (Apps Script) client ----------
+  const BACKEND_TIMEOUT_MS = 45000;
   function backendReady() { return Boolean(state.backendUrl && state.backendKey); }
 
   async function callBackend(action, extra = {}, keepalive = false) {
     if (!backendReady()) return { ok: false, error: "Not connected" };
     let res;
+    // A request that never answers (Safari paused in the background, a dead connection) would
+    // otherwise block every later sync; give up after 45 s. Retried changes are safe: Google
+    // only applies each one once.
+    const ctl = (!keepalive && typeof AbortController !== "undefined") ? new AbortController() : null;
+    const tmo = ctl ? setTimeout(() => ctl.abort(), BACKEND_TIMEOUT_MS) : null;
     try {
       res = await fetch(state.backendUrl, {
         method: "POST",
+        signal: ctl ? ctl.signal : undefined,
         keepalive, // lets the request finish even if you leave the app right away
         // text/plain keeps this a "simple" request, so Apps Script doesn't need CORS preflight
         headers: { "Content-Type": "text/plain;charset=utf-8" },
         body: JSON.stringify(Object.assign({ key: state.backendKey, action }, extra))
       });
     } catch (e) {
-      return { ok: false, error: "Offline or network error", offline: true };
+      if (tmo) clearTimeout(tmo);
+      return { ok: false, error: e && e.name === "AbortError" ? "Google took too long - will retry" : "Offline or network error", offline: true };
     }
+    if (tmo) clearTimeout(tmo);
     if (!res.ok) return { ok: false, error: `HTTP ${res.status}` };
     try {
       return await res.json();
@@ -2036,6 +2045,13 @@
   // Resolve queued ops into concrete API requests using the latest local data.
   function buildOpsForSend() {
     const out = [];
+    // a change for something that no longer exists here can never be sent: drop it so it
+    // doesn't sit in the queue forever ("1 change waiting")
+    state.outbox = state.outbox.filter(op => {
+      if (op.type === "event.delete" || op.type === "event.deleteFollowing" || op.type === "task.delete") return true;
+      if (op.type.startsWith("event.")) return state.events.some(e => e.id === op.localId);
+      return state.tasks.some(x => x.id === op.localId);
+    });
     state.outbox.forEach(op => {
       if (op.type.startsWith("event.")) {
         const ev = state.events.find(e => e.id === op.localId);
@@ -2182,7 +2198,8 @@
     "autoRampSwitch", "syncSeqToGcal", "schoolCalendarId", "workCalendarId", "eventCommuteOverrides",
     "completedAutoIds", "dismissedAutoIds", "tasks", "lastActiveDate", "lastRampAutoDate",
     "rampAutoPreset", "rampAutoReason", "convertedEventIds", "doneLog", "lastReviewWeek", "rampEnds", "deletedTasks",
-    "autoDueOverrides", "routineOffDays", "deletedPresets", "sleepLog", "reviewTry", "awayRanges", "awayIgnored"
+    "autoDueOverrides", "routineOffDays", "deletedPresets", "sleepLog", "reviewTry", "awayRanges", "awayIgnored",
+    "autoDoneState", "homeTz"
   ];
   function cloudSnapshot() {
     const o = {};
@@ -2226,6 +2243,9 @@
     const localById = new Map((state.tasks || []).map(t => [t.id, t]));
     const unionArr = (x, y) => [...new Set([...(x || []), ...(y || [])])];
     const keepDone = { completedAutoIds: unionArr(state.completedAutoIds, d.completedAutoIds), dismissedAutoIds: unionArr(state.dismissedAutoIds, d.dismissedAutoIds) };
+    // an automatic task you un-checked stays un-checked (the plain list only ever grows)
+    const reopened = mergeAutoDone(state.autoDoneState, d.autoDoneState);
+    keepDone.completedAutoIds = keepDone.completedAutoIds.filter(id => !(reopened[id] && reopened[id].done === false));
     const keepRamp = {
       deletedPresets: mergeDeletedPresets(state.deletedPresets, d.deletedPresets),
       presets: mergePresets(state.presets, d.presets, mergeDeletedPresets(state.deletedPresets, d.deletedPresets)),
@@ -2240,6 +2260,13 @@
     keepRamp.awayRanges = mergeAwayRanges(state.awayRanges, d.awayRanges);
     keepRamp.awayIgnored = Object.assign({}, d.awayIgnored || {}, state.awayIgnored || {});
     if (state.reviewTry && (!d.reviewTry || (state.reviewTry.at || 0) > (d.reviewTry.at || 0))) keepRamp.reviewTry = state.reviewTry;
+    {
+      const seen = new Set();
+      keepRamp.doneLog = (d.doneLog || []).concat(state.doneLog || []).filter(x => { const k = x.date + "|" + x.title; if (seen.has(k)) return false; seen.add(k); return true; })
+        .sort((x, y) => (x.date < y.date ? -1 : x.date > y.date ? 1 : 0)).slice(-400);
+    }
+    keepRamp.autoDoneState = mergeAutoDone(state.autoDoneState, d.autoDoneState);
+    if (state.homeTz && !d.homeTz) keepRamp.homeTz = state.homeTz;
     CLOUD_FIELDS.forEach(k => { if (d[k] !== undefined && k !== "tasks" && k !== "deletedTasks") state[k] = d[k]; });
     Object.assign(state, keepDone, keepRamp);
     if (!state.presets[state.activePreset]) state.activePreset = Object.keys(state.presets)[0];
@@ -2274,7 +2301,10 @@
       else { lastCloudJson = ""; markCloudDirty(); }
       return;
     }
-    if (cloud && cloud.updatedAt > (state.cloudUpdatedAt || 0)) applyCloud(cloud);
+    // Changes made here that haven't gone up yet: send them first; the backend merges both
+    // copies and sends the result back, so nothing done in the last few seconds is lost
+    if (cloud && cloud.updatedAt > (state.cloudUpdatedAt || 0) && cloudPushTimer) { clearTimeout(cloudPushTimer); pushCloud(); }
+    else if (cloud && cloud.updatedAt > (state.cloudUpdatedAt || 0)) applyCloud(cloud);
     else if (!cloud || cloud.updatedAt < (state.cloudUpdatedAt || 0)) scheduleCloudPush();
   }
 
@@ -2357,6 +2387,11 @@
       .sort((x, y) => (x.date < y.date ? -1 : x.date > y.date ? 1 : 0));
   }
 
+  function mergeAutoDone(a, b) {
+    const o = Object.assign({}, a || {});
+    Object.entries(b || {}).forEach(([k, v]) => { if (!o[k] || (v.at || 0) > (o[k].at || 0)) o[k] = v; });
+    return o;
+  }
   function mergeTaskLists(local, cloudTasks, deleted) {
     const byId = new Map();
     (local || []).forEach(t => byId.set(t.id, t));
@@ -2384,6 +2419,14 @@
   function performDailyRolloverIfNeeded() {
     const current = localDateStr();
     todayStr = current;
+    if (state.lastActiveDate && current < state.lastActiveDate) {
+      // the date went backwards: you flew west (Seoul -> Dallas). It's not a new day, so keep
+      // today's progress; the next real midnight starts the next day as usual.
+      state.lastActiveDate = current;
+      state.selectedDate = current;
+      saveState();
+      return true;
+    }
     if (state.lastActiveDate !== current) {
       Object.entries(state.presets).forEach(([key, p]) => {
         logRoutineDay(key, p, state.lastActiveDate);
@@ -2397,7 +2440,12 @@
           t.doneAt = "";
           t.totalMs = 0;
           t.timerStart = null;
-          if (t.due) t.due = addDaysStr(t.due, stepDays);
+          if (t.due) {
+            // away for a while: jump to the next date that isn't already past
+            let nd = addDaysStr(t.due, stepDays), guard = 0;
+            while (nd < current && guard++ < 400) nd = addDaysStr(nd, stepDays);
+            t.due = nd;
+          }
         }
       });
       applyAutoRampIfNeeded(true);
@@ -2713,15 +2761,22 @@
     // edits to repeating series always get a full look, since those can change many dates at once
     const seriesEdit = ops.some(o => /Following|series/i.test(o.type || "") || (o.resource && o.resource.recurrence));
     const useDelta = !quick && !forceFull && !seriesEdit && lastServerTime && rawCal && rawCal.range === range && Date.now() - lastFullAt < FULL_EVERY_MS;
-    const res = await callBackend("sync", useDelta ? { ops, timeMin, timeMax, since: lastServerTime } : { ops, timeMin, timeMax });
-    if (res && res.ok) {
-      res._range = { from: syncFrom, to: syncTo }; res._quick = quick;
-      if (!quick) {
-        const merged = mergeDeltaCalendars(res, range);
-        forceFull = !merged;
-        if (res.serverTime) lastServerTime = res.serverTime;
-        if (!useDelta) lastFullAt = Date.now();
+    let res;
+    try {
+      res = await callBackend("sync", useDelta ? { ops, timeMin, timeMax, since: lastServerTime } : { ops, timeMin, timeMax });
+      if (res && res.ok) {
+        res._range = { from: syncFrom, to: syncTo }; res._quick = quick;
+        if (!quick) {
+          const merged = mergeDeltaCalendars(res, range);
+          forceFull = !merged;
+          if (res.serverTime) lastServerTime = res.serverTime;
+          if (!useDelta) lastFullAt = Date.now();
+        }
       }
+    } catch (e) {
+      // never leave syncing stuck "in flight"; the next sync starts from a full read
+      forceFull = true;
+      res = { ok: false, error: "Sync error: " + String((e && e.message) || e).slice(0, 80) };
     }
     clearTimeout(pillTimer);
     syncInFlight = false;
@@ -2868,9 +2923,11 @@
         function extractEmbeddedDate(txt, fallbackDate) {
           const md = txt.match(/\b(1[0-2]|[1-9])\/([1-9]|[12]\d|3[01])\b/);
           if (!md) return fallbackDate;
-          const yr = Number(fallbackDate.slice(0, 4));
+          let yr = Number(fallbackDate.slice(0, 4));
           const mo = String(Number(md[1])).padStart(2, "0");
           const dy = String(Number(md[2])).padStart(2, "0");
+          // "1/5" written in late December means next January
+          if (`${yr}-${mo}-${dy}` < addDaysStr(fallbackDate, -180)) yr++;
           return `${yr}-${mo}-${dy}`;
         }
 
@@ -3073,7 +3130,9 @@
         doneToday: Boolean(prev.doneToday),
         totalMs: prev.totalMs || 0,
         size: prev.size || t.size,
-        notes: prev.notes || t.notes
+        notes: prev.notes || t.notes,
+        category: prev.catPicked ? prev.category : t.category,
+        catPicked: Boolean(prev.catPicked)
       }) : t;
     });
     // A two-week quick sync can't see far-off events: keep their automatic tasks until the full sync
@@ -3783,6 +3842,19 @@
       return m ? (m[1] === "-" ? -1 : 1) * (Number(m[2]) * 60 + Number(m[3] || 0)) : 0;
     } catch (e) { return null; }
   }
+  // Home time zone: the phone's zone on days you're not away. While you're in Seoul the phone
+  // says Seoul, so trip plans and "back home" advice keep using the zone you left from.
+  function deviceTz() { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch (e) { return ""; } }
+  function homeTimeZone() {
+    const dev = deviceTz();
+    if (dev && !awayOn(todayStr) && state.homeTz !== dev) {
+      // only learn a new home after 2 days there (a layover or a day trip doesn't move home)
+      if (state.homeTzSeen && state.homeTzSeen.tz === dev && state.homeTzSeen.since <= addDaysStr(todayStr, -2)) { state.homeTz = dev; state.homeTzSeen = null; markCloudDirty(); }
+      else if (!state.homeTz) { state.homeTz = dev; markCloudDirty(); }
+      else if (!state.homeTzSeen || state.homeTzSeen.tz !== dev) state.homeTzSeen = { tz: dev, since: todayStr };
+    }
+    return state.homeTz || dev || "America/Chicago";
+  }
   function tripTz(pd) {
     if (pd.tz) return pd.tz === "none" ? null : pd.tz;
     const texts = [pd.name].concat(visibleEvents().filter(e => e.date >= addDaysStr(pd.from, -1) && e.date <= addDaysStr(pd.to, 1) && FLIGHT_WORDS.test(e.title || "")).map(e => e.title));
@@ -3796,7 +3868,7 @@
   function tripPlan(pd) {
     const len = Math.round((parseDateStr(pd.to) - parseDateStr(pd.from)) / 864e5) + 1;
     const tz = tripTz(pd);
-    const homeTz = (Intl.DateTimeFormat().resolvedOptions().timeZone) || "America/Chicago";
+    const homeTz = homeTimeZone();
     let shift = 0, tzLabel = "";
     if (tz) {
       const a = tzOffsetMin(tz, pd.from), b = tzOffsetMin(homeTz, pd.from);
@@ -5590,6 +5662,7 @@
       } else if (!t.done) {
         state.completedAutoIds = state.completedAutoIds.filter(id => id !== t.id);
       }
+      state.autoDoneState = Object.assign({}, state.autoDoneState || {}, { [t.id]: { done: t.done, at: Date.now() } });
     }
     if (t.done && t.timerStart) stopTimer(t);
     queueTaskStatus(t);
@@ -5746,7 +5819,7 @@
       if (k === t.category) opt.selected = true;
       catSel.appendChild(opt);
     });
-    catSel.onchange = () => { t.category = catSel.value; saveState(); renderAll(); };
+    catSel.onchange = () => { t.category = catSel.value; t.catPicked = true; saveState(); renderAll(); };
 
     const seg = document.createElement("div");
     seg.className = "seg";
