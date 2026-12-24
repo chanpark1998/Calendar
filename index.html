@@ -401,7 +401,7 @@
     background: var(--surface);
   }
   .wk-ad-cell {
-    border-left: 1px solid var(--line); padding: 2px; display: flex; flex-direction: column; gap: 2px;
+    border-left: 1px solid var(--line); padding: 2px; display: flex; flex-direction: column; gap: 2px; min-width: 0;
   }
   .wk-ad-tag {
     font-size: 9px; font-weight: 700; padding: 1px 4px; border-radius: 3px;
@@ -448,7 +448,7 @@
     display: grid; grid-template-columns: repeat(7, 1fr); text-align: center;
     font-size: 11px; font-weight: 700; color: var(--muted); margin-bottom: 4px;
   }
-  .month-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; }
+  .month-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; }
   .m-cell {
     min-height: 62px; border-radius: 9px; border: 1px solid var(--line);
     padding: 3px 2px; display: flex; flex-direction: column; align-items: stretch;
@@ -1267,7 +1267,7 @@
       <button type="button" class="secondary-btn" id="restoreDismissedBtn" style="font-size:13px; color:var(--muted);">Restore Dismissed Calendar Tasks</button>
       <input type="file" id="importFileInput" accept="application/json" style="display:none;">
     </div>
-    <div class="app-version">Today app v5.42 · Dec 23, 2026</div>
+    <div class="app-version">Today app v5.43 · Dec 23, 2026</div>
   </section>
 </main>
 
@@ -5818,9 +5818,10 @@
     const head = $("wkColsHead");
     const adRow = $("wkAlldayRow");
     const body = $("wkBody");
-    head.style.gridTemplateColumns = `repeat(${span}, 1fr)`;
-    adRow.style.gridTemplateColumns = `repeat(${span}, 1fr)`;
-    body.style.gridTemplateColumns = `repeat(${span}, 1fr)`;
+    // minmax(0, 1fr): a long all-day title can't widen its day and push the row out of line
+    head.style.gridTemplateColumns = `repeat(${span}, minmax(0, 1fr))`;
+    adRow.style.gridTemplateColumns = `repeat(${span}, minmax(0, 1fr))`;
+    body.style.gridTemplateColumns = `repeat(${span}, minmax(0, 1fr))`;
 
     head.replaceChildren();
     adRow.replaceChildren();
