@@ -1267,7 +1267,7 @@
       <button type="button" class="secondary-btn" id="restoreDismissedBtn" style="font-size:13px; color:var(--muted);">Restore Dismissed Calendar Tasks</button>
       <input type="file" id="importFileInput" accept="application/json" style="display:none;">
     </div>
-    <div class="app-version">Today app v5.43 · Dec 23, 2026</div>
+    <div class="app-version">Today app v5.44 · Dec 27, 2026</div>
   </section>
 </main>
 
@@ -2096,6 +2096,79 @@
     state.outbox.push({ opId: newOpId(), type: "task.patch", localId: t.id });
   }
 
+  // ---------- Keep Google Tasks in agreement ----------
+  // Marks one specific Google task done / not done (or deletes it) without needing its own row here.
+  // owner = the task in this app that it belongs to.
+  function queueGtaskFix(kind, gid, listId, owner, title, key) {
+    const localId = "gfix_" + gid;
+    dropOps(localId);
+    state.outbox.push({ opId: newOpId(), type: kind === "delete" ? "task.delete" : "task.patch", localId, fix: kind, taskId: gid,
+      listId: listId || state.defaultTaskListId || "@default", owner, title, key: key || "" });
+  }
+  function isOwnerDone(id) {
+    const t = state.tasks.find(x => x.id === id);
+    return t ? Boolean(t.done) : (state.completedAutoIds || []).includes(id);
+  }
+  // Same name AND same due date: two Google copies of one task
+  function gtaskCopyKey(title, due) { return due ? cleanTaskTitle(title).toLowerCase() + "|" + due : ""; }
+  // Google only sends open tasks. If one of them is finished or deleted here, that change never
+  // reached Google: send it again. Each finish is re-sent once, so reopening it in Google sticks.
+  function reconcileGtasks(taskLists) {
+    const fixed = state.gtaskFixes = state.gtaskFixes || {};
+    const kept = state.gtaskKeep || {};
+    const own = new Map(), byKey = new Map(), copies = new Map(), listed = new Set();
+    state.tasks.forEach(t => {
+      if (!t.gtaskId) return;
+      own.set(t.gtaskId, t);
+      const k = gtaskCopyKey(t.title, t.due);
+      if (k && (!byKey.has(k) || !t.done)) byKey.set(k, t);
+    });
+    let queued = 0;
+    const fix = (kind, gt, listId, owner, key) => {
+      const f = fixed[gt.id];
+      if (f && f.key === key && (f.ok || Date.now() - f.at < 864e5)) return;   // sent already (or refused today)
+      if (hasOp("task.patch", "gfix_" + gt.id) || hasOp("task.delete", "gfix_" + gt.id)) return;
+      if (state.outbox.some(o => o.taskId === gt.id || (own.get(gt.id) && o.localId === own.get(gt.id).id && o.type.startsWith("task.")))) return;
+      queueGtaskFix(kind, gt.id, listId, owner, gt.title, key);
+      queued++;
+    };
+    const doneKey = t => t.isAuto ? "done" + (((state.autoDoneState || {})[t.id] || {}).at || "") : "done" + (t.doneAt || "");
+    taskLists.forEach(l => (l.items || []).forEach(gt => {
+      if (!gt.title) return;
+      listed.add(gt.id);
+      const autoId = "auto_gtask_" + gt.id, mine = own.get(gt.id);
+      if (mine) { if (mine.done) fix("completed", gt, l.id, mine.id, doneKey(mine)); return; }
+      if (state.dismissedAutoIds.includes(autoId)) {
+        const at = (state.deletedTasks || {})[autoId] || 0;
+        if (!kept[gt.id] && Date.now() - at > 60000) fix("delete", gt, l.id, autoId, "deleted");   // leaves time for Undo
+        return;
+      }
+      if (state.completedAutoIds.includes(autoId)) { fix("completed", gt, l.id, autoId, doneKey({ isAuto: true, id: autoId })); return; }
+      const twin = byKey.get(gtaskCopyKey(gt.title, gt.due ? gt.due.slice(0, 10) : ""));
+      if (!twin) return;
+      if (twin.done) fix("completed", gt, l.id, twin.id, doneKey(twin));
+      else copies.set(twin.id, (copies.get(twin.id) || []).concat([{ id: gt.id, listId: l.id }]));
+    }));
+    // remember the hidden copies, so checking the task off finishes all of them
+    state.tasks.forEach(t => {
+      const c = copies.get(t.id);
+      if (c) t.gtaskCopies = c;
+      else if (t.gtaskCopies && !t.done) delete t.gtaskCopies;
+    });
+    Object.keys(fixed).forEach(id => {
+      if (fixed[id].fresh) {
+        delete fixed[id].fresh;
+        // Google said OK but still lists it: note it and try again tomorrow
+        if (listed.has(id)) {
+          fixed[id].ok = false;
+          state.lastRejection = { type: "task.patch", title: fixed[id].title || "", error: "Google accepted the change but still shows the task as open", at: new Date().toISOString() };
+        }
+      }
+      if (Date.now() - fixed[id].at > 90 * 864e5 && !listed.has(id)) delete fixed[id];
+    });
+    if (queued) setTimeout(() => { if (pendingCount()) syncNow(true); }, 1500);
+  }
+
   function buildEventResource(ev) {
     const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
     const r = { summary: ev.title, location: ev.location || "" };
@@ -2129,6 +2202,7 @@
     // doesn't sit in the queue forever ("1 change waiting")
     state.outbox = state.outbox.filter(op => {
       if (op.type === "event.delete" || op.type === "event.deleteFollowing" || op.type === "task.delete") return true;
+      if (op.fix) return op.fix !== "completed" || isOwnerDone(op.owner);   // un-checked since: don't finish it
       if (op.type.startsWith("event.")) return state.events.some(e => e.id === op.localId);
       return state.tasks.some(x => x.id === op.localId);
     });
@@ -2156,6 +2230,8 @@
       } else if (op.type === "task.delete") {
         // The task is already gone here; just remove it from Google Tasks too
         if (op.taskId) out.push({ opId: op.opId, type: op.type, listId: op.listId, taskId: op.taskId });
+      } else if (op.fix) {
+        out.push({ opId: op.opId, type: op.type, listId: op.listId, taskId: op.taskId, resource: { status: op.fix } });
       } else {
         const t = state.tasks.find(x => x.id === op.localId);
         if (!t) return;
@@ -2180,6 +2256,11 @@
       const op = state.outbox.find(o => o.opId === r.opId);
       const sent = sentOps.find(o => o.opId === r.opId);
       if (!op || !sent) return;
+      if (op.fix && op.key && (r.ok || r.permanent)) {
+        state.gtaskFixes = state.gtaskFixes || {};
+        state.gtaskFixes[op.taskId] = { key: op.key, at: Date.now(), ok: Boolean(r.ok), title: op.title };
+        if (r.ok) state.gtaskFixes[op.taskId].fresh = true;
+      }
       const ev = state.events.find(e => e.id === op.localId);
       const t = state.tasks.find(x => x.id === op.localId);
       if (r.ok) {
@@ -2202,7 +2283,7 @@
       } else if (r.permanent) {
         state.outbox = state.outbox.filter(o => o.opId !== r.opId);
         // keep Google's own reason, so a rejection can be explained
-        state.lastRejection = { type: op.type, title: (ev && ev.title) || (t && t.title) || "", error: String(r.error || "").slice(0, 700), at: new Date().toISOString() };
+        state.lastRejection = { type: op.type, title: (ev && ev.title) || (t && t.title) || op.title || "", error: String(r.error || "").slice(0, 700), at: new Date().toISOString() };
         if (op.type === "event.insert" && ev) {
           ev.syncState = "failed";
           ev.syncError = r.error || "Rejected by Google";
@@ -2215,7 +2296,7 @@
         }
       }
       // transient errors: leave in outbox, retry next sync (but remember why, so it can be explained)
-      else state.lastRejection = { type: op.type, title: (ev && ev.title) || (t && t.title) || "", error: "still retrying - " + String(r.error || "").slice(0, 280), at: new Date().toISOString() };
+      else state.lastRejection = { type: op.type, title: (ev && ev.title) || (t && t.title) || op.title || "", error: "still retrying - " + String(r.error || "").slice(0, 280), at: new Date().toISOString() };
     });
     return failures;
   }
@@ -2657,8 +2738,12 @@
       uBtn.textContent = "Undo";
       uBtn.onclick = () => {
         if (!undoSnapshot) return;
+        const dismissedNow = state.dismissedAutoIds || [];
         state = JSON.parse(undoSnapshot.json);
         undoSnapshot = null;
+        // a delete you undid must never be sent to Google later
+        dismissedNow.filter(id => id.startsWith("auto_gtask_") && !state.dismissedAutoIds.includes(id))
+          .forEach(id => { state.gtaskKeep = Object.assign({}, state.gtaskKeep || {}, { [id.slice(11)]: true }); });
         t.style.display = "none";
         saveState("Restored");
         renderAll();
@@ -3321,6 +3406,7 @@
     migratePrepRules();
     fixErCategory();
     refreshLinkedTasks();
+    reconcileGtasks(taskLists);
   }
   // "ER: …" tasks made before Dec 21, 2026 were filed under Personal; they belong with the ER project (Job Search).
   // Only tasks not edited since then are moved, so a later choice of category is kept.
@@ -6082,6 +6168,8 @@
     }
     if (t.done && t.timerStart) stopTimer(t);
     queueTaskStatus(t);
+    if (t.gtaskId) dropOps("gfix_" + t.gtaskId);
+    (t.gtaskCopies || []).forEach(c => queueGtaskFix(t.done ? "completed" : "needsAction", c.id, c.listId, t.id, t.title));
     saveState();
     renderAll();
     if (pendingCount()) syncNow(true);
@@ -6351,6 +6439,7 @@
     delBtn.onclick = () => {
       captureUndoSnapshot("Deleted task");
       if (reminderEventFor(t)) setTaskReminder(t, "");
+      if (t.gtaskId && state.gtaskKeep) delete state.gtaskKeep[t.gtaskId];
       if (t.isAuto && !state.dismissedAutoIds.includes(t.id)) {
         state.dismissedAutoIds.push(t.id);
       }
