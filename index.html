@@ -257,6 +257,12 @@
   .cal-wrap {
     background: var(--surface); border: 1px solid var(--line); border-radius: 16px; overflow: hidden;
   }
+  .tz-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 0 12px 8px; font-size: 12px; color: var(--muted); }
+  .tz-row:empty { display: none; }
+  .tz-row b { background: var(--sage-soft); color: var(--sage); border-radius: 7px; padding: 3px 9px; font-weight: 700; }
+  body.cal-compact .tz-row { padding-top: 8px; }
+  .tz-line { position: absolute; left: 52px; right: 4px; border-top: 1.5px dashed var(--muted); font-size: 11px; font-weight: 600; color: var(--muted); padding-top: 2px; pointer-events: none; }
+  .ev-tz { display: none; margin-bottom: 10px; }
   .cal-header-bar {
     display: flex; justify-content: space-between; align-items: center;
     padding: 10px 12px; border-bottom: 1px solid var(--line); font-size: 12px; color: var(--muted);
@@ -1272,7 +1278,7 @@
       <button type="button" class="secondary-btn" id="restoreDismissedBtn" style="font-size:13px; color:var(--muted);">Restore Dismissed Calendar Tasks</button>
       <input type="file" id="importFileInput" accept="application/json" style="display:none;">
     </div>
-    <div class="app-version">Today app v5.45 · Dec 28, 2026</div>
+    <div class="app-version">Today app v5.46 · Dec 28, 2026</div>
   </section>
 </main>
 
@@ -1355,6 +1361,7 @@
       <strong id="calGridLabel">Day Schedule</strong>
       <span id="dayFreeTotal"></span>
     </div>
+    <div class="tz-row" id="tzRow"></div>
     <div class="allday-strip" id="alldayStrip"></div>
     <div class="cal-scroll" id="calScroll">
       <div class="cal-canvas" id="calCanvas"></div>
@@ -1416,6 +1423,7 @@
         <span class="time-pair-sep">to</span>
         <input type="time" id="evEnd" value="16:00" aria-label="End time">
       </div>
+      <label class="sel-lbl ev-tz" id="evTzWrap">Time zone <select id="evTzSel"></select></label>
       <input type="text" id="evLocation" placeholder="Location (optional)">
       <div id="evDriveHint" class="drive-hint"></div>
       <div class="opt-row">
@@ -2175,8 +2183,108 @@
     if (queued) setTimeout(() => { if (pendingCount()) syncNow(true); }, 1500);
   }
 
+  // ---------- Time zones ----------
+  // Each day shows the clock of the place you'll be that day. tzSegs() lists where you are and
+  // from when: home, then wherever each flight (or away period) takes you, then home again.
+  // Free time / wind down / lights out / wake up keep the same clock time everywhere.
+  const wallFmt = {};
+  function msWall(ms, tz) {
+    const f = wallFmt[tz] || (wallFmt[tz] = new Intl.DateTimeFormat("en-CA", { timeZone: tz, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }));
+    const o = {}; f.formatToParts(new Date(ms)).forEach(x => { o[x.type] = x.value; });
+    return { d: `${o.year}-${o.month}-${o.day}`, t: `${o.hour}:${o.minute}` };
+  }
+  function wallMs(ds, hm, tz) {
+    const want = Date.parse(`${ds}T${hm}:00Z`);
+    let ms = want;
+    for (let i = 0; i < 2; i++) { const w = msWall(ms, tz); ms += want - Date.parse(`${w.d}T${w.t}:00Z`); }
+    return ms;
+  }
+  function homeZone() { return state.homeTz || deviceTz() || "America/Chicago"; }
+  function zoneCity(tz) { return TRIP_TZ_NAMES[tz] ? TRIP_TZ_NAMES[tz].replace(/^the /, "") : tz === "America/Chicago" ? "Dallas" : String(tz).split("/").pop().replace(/_/g, " "); }
+  function zoneFromText(txt) {
+    const t = String(txt || "").replace(/\b(KE|OZ)\s?\d{2,4}\b/gi, " ");
+    if (/dallas|fort worth|\bdfw\b|댈러스|달라스/i.test(t)) return "America/Chicago";
+    if (/서울|인천|김포|부산|제주/.test(t)) return "Asia/Seoul";
+    const hit = TRIP_TZ.find(x => x[0].test(t));
+    return hit ? hit[1] : null;
+  }
+  function flightInfo(item) {
+    const title = String(item.summary || "");
+    if (!item.start || !item.start.dateTime || !item.end || !item.end.dateTime) return null;
+    if (!/^\s*(✈|flight to\b)/i.test(title) && !(/\bflight\b/i.test(title) && /\b[A-Z]{2}\s?\d{2,4}\b/.test(title)) && !/^\s*(KE|OZ)\s?\d{2,4}\b/.test(title)) return null;
+    if (/\b(book|buy|check|look|search|find|cancel)\b/i.test(title)) return null;
+    const home = homeZone(), from = zoneFromText(item.location);
+    let to = zoneFromText(title.replace(/^.*?\bto\b/i, ""));
+    if (!to) to = from && from !== home ? home : (/\b(KE|OZ)\s?\d{2,4}\b/.test(title) ? "Asia/Seoul" : null);
+    if (!to) return null;
+    return { id: item.id, s: Date.parse(item.start.dateTime), e: Date.parse(item.end.dateTime), from: from || "", to };
+  }
+  let segCache = { key: "", segs: null };
+  function tzSegs() {
+    const home = homeZone(), dev = deviceTz();
+    const key = [home, dev, todayStr, JSON.stringify(state.tzFlights || []), JSON.stringify(state.tzTrips || []), JSON.stringify(state.awayRanges || [])].join("|");
+    if (segCache.key === key) return segCache.segs;
+    const flights = (state.tzFlights || []).slice().sort((a, b) => a.s - b.s);
+    const manual = (state.awayRanges || []).filter(r => r && !r.deleted && r.from && r.to);
+    const segs = [{ at: -Infinity, tz: home }];
+    if (flights[0] && flights[0].from && flights[0].from !== home) segs[0] = { at: -Infinity, tz: flights[0].from };
+    flights.forEach((f, i) => {
+      segs.push({ at: f.s + 1, tz: f.to });
+      if (f.to === home || flights[i + 1]) return;
+      // no flight home on the calendar: back home after the away dates, or after two weeks
+      const d = msWall(f.e, f.to).d, r = manual.find(x => x.from <= d && x.to >= d);
+      segs.push({ at: r ? wallMs(addDaysStr(r.to, 1), "00:00", f.to) : f.e + 14 * 864e5, tz: home });
+    });
+    // trips with no flight on the calendar (a drive, or not added)
+    manual.concat(state.tzTrips || []).forEach(r => {
+      const tz = r.tz === "none" ? null : r.tz || zoneFromText(r.name) || (/\b(KE|OZ)\s?\d{2,4}\b/i.test(r.name || "") ? "Asia/Seoul" : null);
+      if (!tz || tz === home) return;
+      const a = wallMs(r.from, "00:00", tz), b = wallMs(addDaysStr(r.to, 1), "00:00", tz);
+      if (flights.some(f => f.e > a - 2 * 864e5 && f.s < b + 2 * 864e5) || segs.some(x => x.at >= a && x.at <= b)) return;
+      segs.push({ at: a, tz }, { at: b, tz: home });
+    });
+    segs.sort((a, b) => a.at - b.at);
+    // somewhere else with nothing planned: today follows the phone
+    if (segs.length === 1 && dev && dev !== home) segs.push({ at: wallMs(todayStr, "00:00", dev), tz: dev }, { at: wallMs(addDaysStr(todayStr, 1), "00:00", dev), tz: home });
+    segCache = { key, segs };
+    return segs;
+  }
+  function zoneAt(ms) { let z = null; tzSegs().forEach(x => { if (x.at <= ms || z === null) z = x.tz; }); return z; }
+  // Which zone a clock time on a given day is in (on a flight day, before takeoff vs after landing)
+  function zoneForWall(ds, hm) {
+    const segs = tzSegs();
+    if (segs.length === 1) return segs[0].tz;
+    // in order, so when a flight home makes a morning happen twice, the first one wins
+    for (let i = 0; i < segs.length; i++) { const ms = wallMs(ds, hm, segs[i].tz); if (ms >= segs[i].at && (!segs[i + 1] || ms < segs[i + 1].at)) return segs[i].tz; }
+    return zoneAt(wallMs(ds, hm, homeZone()));
+  }
+  // The zone an event's clock time is in: the one picked for it if that still fits, else the day's
+  function zoneOfEvent(ev) {
+    if (isFloatTitle(ev.title)) return homeZone();
+    const z = ev.tzPick || (ev.src && ev.src.z);
+    return z && zoneAt(wallMs(ev.date, ev.start, z)) === z ? z : zoneForWall(ev.date, ev.start);
+  }
+  function flightOnDay(ds) { return (state.tzFlights || []).find(f => msWall(f.s, f.from || homeZone()).d === ds) || null; }
+  function isFloatTitle(t) { return /^\s*(free time|wind[\s-]?down|lights[\s-]?out|wake[\s-]?up)\b/i.test(String(t || "")); }
+  // Is this day affected by a time difference at all? At home with no trip, everything stays as it was.
+  function tzMatters(ds) { return zoneForWall(ds, "12:00") !== homeZone() || Boolean(flightOnDay(ds)) || Boolean(deviceTz() && deviceTz() !== homeZone()); }
+  function readFlightsAndTrips(calendars, range) {
+    const found = [], trips = [], partial = calendars.some(c => c.failed);
+    calendars.forEach(c => (c.items || []).forEach(it => {
+      const f = flightInfo(it);
+      if (f) { if (!found.some(x => x.s === f.s)) found.push(f); }
+      else if (it.start && it.start.date && AWAY_WORDS.test(it.summary || "") && !(state.awayIgnored || {})[`cal:${it.id}:${it.start.date}`] && zoneFromText(it.summary))
+        trips.push({ from: it.start.date, to: addDaysStr((it.end && it.end.date) || addDaysStr(it.start.date, 1), -1), name: it.summary });
+    }));
+    // flights outside the dates we just read (a long trip that started a while ago) are kept
+    const lo = range ? parseDateStr(range.from).getTime() : 0, hi = range ? parseDateStr(range.to).getTime() : Infinity;
+    const keep = (state.tzFlights || []).filter(f => !found.some(x => x.id === f.id || x.s === f.s) && f.e > Date.now() - 60 * 864e5 && (partial || f.e < lo || f.s > hi));
+    state.tzFlights = found.concat(keep);
+    state.tzTrips = trips;
+  }
+
   function buildEventResource(ev) {
-    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const tz = ev.allDay ? homeZone() : zoneOfEvent(ev);
     const r = { summary: ev.title, location: ev.location || "" };
     if (ev.allDay) {
       r.start = { date: ev.date };
@@ -2188,6 +2296,18 @@
       const endDate = overnight ? addDaysStr(ev.date, 1) : ev.date;
       r.start = { dateTime: `${ev.date}T${ev.start}:00`, timeZone: tz };
       r.end = { dateTime: `${endDate}T${endClock}:00`, timeZone: tz };
+      const o = ev.src, home = homeZone();
+      if (o) {
+        // Came from Google with a time difference. Untouched times go back exactly as they were;
+        // moved ones keep their length. Either way it stays anchored to its own zone.
+        const same = o.d === ev.date && o.s === ev.start && o.e === endClock;
+        const ztz = o.tz || home;
+        const sMs = same ? o.S : wallMs(ev.date, ev.start, tz);
+        const eMs = same ? o.E : o.fl ? sMs + (o.E - o.S) : wallMs(endDate, endClock, tz);
+        const a = msWall(sMs, ztz), b = msWall(eMs, ztz);
+        r.start = { dateTime: `${a.d}T${a.t}:00`, timeZone: ztz };
+        r.end = { dateTime: `${b.d}T${b.t}:00`, timeZone: ztz };
+      }
     }
     const rem = String(ev.reminder || "default");
     if (rem === "default") r.reminders = { useDefault: true };
@@ -3120,6 +3240,7 @@
       state.workCalendarId = "primary";
     }
 
+    readFlightsAndTrips(calendars, res._range);
     const allMappedEvents = [];
     const autoTasks = [];
     const manualGtaskIds = new Set((state.tasks || []).filter(t => !t.isAuto && t.gtaskId).map(t => t.gtaskId));
@@ -3165,12 +3286,20 @@
             guard++;
           }
         } else {
-          // Parse ISO timestamps into device local timezone accurately
-          const sDt = new Date(item.start.dateTime);
-          const eDt = new Date(item.end.dateTime);
-          const date = localDateStr(sDt);
-          const start = localTimeStr(sDt);
-          const endDate = localDateStr(eDt), endClock = localTimeStr(eDt);
+          // Show it on the clock of wherever you'll be at that moment
+          const sMs = Date.parse(item.start.dateTime), eMs = Date.parse(item.end.dateTime);
+          const home = homeZone(), flight = flightInfo(item);
+          const zs = isFloatTitle(title) ? home : flight ? (flight.from || home) : zoneAt(sMs);
+          const ze = flight ? flight.to : zs;
+          const sW = msWall(sMs, zs), eW = msWall(eMs, ze);
+          const date = sW.d, start = sW.t;
+          let endDate = eW.d, endClock = eW.t;
+          // Flying home "arrives before it left": draw a short block at takeoff; the text has the landing
+          if (flight && `${endDate}T${endClock}` <= `${date}T${fromMins(Math.min(toMins(start) + 90, 1439))}`) { endDate = date; endClock = fromMins(Math.min(toMins(start) + 90, 1439)); }
+          const src = zs !== home || ze !== home || (!isFloatTitle(title) && zoneForWall(date, start) !== zs)
+            ? { z: zs, d: date, s: start, e: endClock, S: sMs, E: eMs, tz: item.start.timeZone || "", fl: flight ? { from: zs, to: ze } : null,
+                note: !flight && zs !== home && (item.start.timeZone || "") === home ? `${fmt12(msWall(sMs, home).t)} ${zoneCity(home)}` : "" }
+            : undefined;
           const crosses = endDate > date && !(endClock === "00:00" && endDate === addDaysStr(date, 1));
           const end = endDate > date ? "00:00" : endClock;
           // Past midnight (a late night out, a flight): the rest shows on the following day(s)
@@ -3189,6 +3318,7 @@
             }
           }
           allMappedEvents.push({
+            src,
             realEnd: crosses ? endClock : "",
             id: item.id,
             gcalId: item.id,
@@ -3207,7 +3337,7 @@
           });
         }
 
-        const primaryDate = isAllDay ? item.start.date : localDateStr(new Date(item.start.dateTime));
+        const primaryDate = isAllDay ? item.start.date : msWall(Date.parse(item.start.dateTime), isFloatTitle(title) ? homeZone() : zoneAt(Date.parse(item.start.dateTime))).d;
 
         function extractEmbeddedDate(txt, fallbackDate) {
           const md = txt.match(/\b(1[0-2]|[1-9])\/([1-9]|[12]\d|3[01])\b/);
@@ -3564,8 +3694,8 @@
   }
   function driveBucket(departMs) {
     if (!departMs) return "any";
-    const d = new Date(departMs);
-    return (d.getDay() === 0 || d.getDay() === 6 ? "e" : "d") + d.getHours();
+    const w = msWall(departMs, homeZone()), day = parseDateStr(w.d).getDay();
+    return (day === 0 || day === 6 ? "e" : "d") + Number(w.t.slice(0, 2));
   }
   const DRIVE_FRESH_MS = 21 * 864e5;
   // Cached minutes for a drive, or null if Maps hasn't answered yet
@@ -3589,9 +3719,8 @@
     if (!neededDrives.has(k)) neededDrives.set(k, { k, from, to, depart: departMs || null, avoidTolls: noTolls });
   }
   function eventStartMs(ev, mins) {
-    const d = parseDateStr(ev.date || todayStr);
-    d.setHours(0, mins, 0, 0);
-    return d.getTime();
+    const ds = ev.date || todayStr;
+    return wallMs(ds, "00:00", zoneOfEvent({ title: ev.title, tzPick: ev.tzPick, src: ev.src, date: ds, start: ev.start || "12:00" })) + mins * 60000;
   }
 
   // One drive. Plans with tolls only if either end is a "tolls" place (or the event says so);
@@ -3630,10 +3759,14 @@
       const fixed = isAutoCommute(mode) ? null : (Number(mode) || 0);
       ev._fixed = fixed;
       ev._dest = (fixed === null && !ev.isSeq) ? resolveDest(ev) : null;
+      // away from home, a drive "from Home" makes no sense
+      ev._away = !ev.isSeq && !isFloatTitle(ev.title) && zoneOfEvent({ title: ev.title, tzPick: ev.tzPick, src: ev.src, date: ev.date || todayStr, start: ev.start || "12:00" }) !== homeZone();
+      if (ev._away) ev._dest = null;
     });
     const located = sorted.filter(ev => ev._dest);
     sorted.forEach((ev, idx) => {
       if (ev.isSeq) return;
+      if (ev._away && ev._fixed === null) return;
       if (ev._fixed !== null) { ev._preBuf = ev._fixed; ev._postBuf = ev._fixed; return; }
       const dest = ev._dest;
       if (!dest || !home) {
@@ -4157,6 +4290,8 @@
   }
   function tripTz(pd) {
     if (pd.tz) return pd.tz === "none" ? null : pd.tz;
+    const own = zoneFromText(pd.name);
+    if (own) return own === homeZone() ? null : own;
     const texts = [pd.name].concat(visibleEvents().filter(e => e.date >= addDaysStr(pd.from, -1) && e.date <= addDaysStr(pd.to, 1) && FLIGHT_WORDS.test(e.title || "")).map(e => e.title));
     for (const t of texts) { const hit = TRIP_TZ.find(x => x[0].test(t || "")); if (hit) return hit[1]; }
     return null;
@@ -4164,6 +4299,24 @@
   function usualLightsOut(ds) {
     const ev = visibleEvents().find(e => e.date === ds && !e.allDay && /^lights[\s-]?out\b/i.test(String(e.title || "").trim()));
     return ev ? toMins(ev.start) : 23 * 60;
+  }
+  // The flight home: sleep when it's night at home
+  function flightHomeStep(pd, homeTz) {
+    const f = (state.tzFlights || []).find(x => x.to === homeTz && x.from && x.from !== homeTz
+      && msWall(x.s, x.from).d >= pd.from && msWall(x.s, x.from).d <= addDaysStr(pd.to, 1));
+    if (!f) return null;
+    const city = zoneCity(homeTz), day = msWall(f.s, f.from).d, dep = msWall(f.s, homeTz).d;
+    let best = null;
+    [-1, 0, 1].forEach(i => {
+      const a = wallMs(addDaysStr(dep, i), "00:00", homeTz) + usualLightsOut(dep) * 60000, b = wallMs(addDaysStr(dep, i + 1), "06:00", homeTz);
+      const s = Math.max(a, f.s + 45 * 60000), e = Math.min(b, f.e - 45 * 60000);
+      if (e - s >= 2 * 36e5 && (!best || e - s > best.e - best.s)) best = { s, e };
+    });
+    const lands = `Lands ${fmt12(msWall(f.e, homeTz).t)} ${city} time.`;
+    if (!best) return { from: day, to: day, when: "FLIGHT HOME", text: `Stay awake; it's daytime in ${city}`, why: `${lands} Then hold out for your usual lights out.` };
+    const wait = Math.round((best.s - f.s) / 18e5) / 2;
+    return { from: day, to: day, when: "FLIGHT HOME", text: `Sleep on ${city} time: ${fmt12(msWall(best.s, homeTz).t)} to ${fmt12(msWall(best.e, homeTz).t)}`,
+      why: `${wait >= 1 ? `That starts about ${wait}h after takeoff; stay awake until then. ` : ""}${lands} Then stay up until your usual lights out, one 20 min nap at most.` };
   }
   function tripPlan(pd) {
     const len = Math.round((parseDateStr(pd.to) - parseDateStr(pd.from)) / 864e5) + 1;
@@ -4192,13 +4345,18 @@
           : `Lights out 30 min ${later ? "later" : "earlier"} each night: ${nights.map(n => fmtNightClock(n.min)).join(" → ")}`,
         why: `${later ? "Sleep in" : "Get up earlier"} by the same amount so you don't lose sleep. Shifting a little before you go means fewer rough nights there.` });
       steps.push({ from: pd.from, to: pd.from, when: "ON THE FLIGHT", text: `Sleep when it's night in ${city}`, why: `Set your watch to ${city} time when you board.` });
-      steps.push({ from: addDaysStr(pd.from, 1), to: addDaysStr(pd.from, 3), when: "FIRST 3 DAYS",
+      const big = Math.abs(shift) >= 8;   // 8+ zones: early-morning light can push the clock the wrong way
+      if (!later && big) steps.push({ from: addDaysStr(pd.from, 1), to: addDaysStr(pd.from, 3), when: "FIRST 3 DAYS",
+        text: "Sunglasses early, daylight in the afternoon; nap 20 min max", why: "Across this many zones, early-morning light can push your body clock the wrong way." });
+      else steps.push({ from: addDaysStr(pd.from, 1), to: addDaysStr(pd.from, 3), when: "FIRST 3 DAYS",
         text: later ? "Get outside in the late afternoon; nap 20 min max" : "Get outside in the morning; nap 20 min max",
         why: later ? "Late-afternoon daylight helps your body clock shift later." : "Morning daylight helps your body clock shift earlier." });
       const back = Math.round(Math.abs(shift) / (later ? 1 : 1.5));
+      const fh = flightHomeStep(pd, homeTz);
+      if (fh) steps.push(fh);
       steps.push({ from: pd.to, to: addDaysStr(pd.to, Math.max(3, Math.min(back, 10))), when: "BACK HOME",
-        text: later ? "Morning daylight, usual lights out from night one" : "Late-afternoon daylight, usual lights out from night one",
-        why: `Coming back ${later ? "is the harder direction" : "is easier"}: expect about ${back} days to feel normal. Habits restart the day after you land.` });
+        text: later && big ? "Sunglasses early, daylight in the afternoon, usual lights out" : later ? "Morning daylight, usual lights out from night one" : "Late-afternoon daylight, usual lights out from night one",
+        why: `Coming back ${later ? "is the harder direction" : "is easier"}: expect about ${back} days to feel normal.${later && big ? " Early-morning light can push your body clock the wrong way for the first few days." : ""} Habits restart the day after you land.` });
     } else if (Math.abs(shift) >= 3) {
       steps.push({ from: pd.from, to: pd.to, when: "WHILE AWAY", text: "Stay on home time", why: "For trips under 2 days, keeping your home sleep schedule beats adjusting." });
     } else if (len >= 2) {
@@ -4657,7 +4815,7 @@
           routineOff: rc.classList.contains("on"), keepSleep: kc.classList.contains("on"), tz: tzS.value || "", mtime: Date.now() };
         state.awayRanges = (state.awayRanges || []).filter(x => x.id !== r.id).concat([r]);
         if (f.source === "calendar") state.awayIgnored = Object.assign({}, state.awayIgnored || {}, { [f.key]: Date.now() });
-        awayForm = null; saveState(); markCloudDirty(); renderAll(); toast("Away dates saved");
+        awayForm = null; saveState(); markCloudDirty(); renderAll(); toast("Away dates saved"); forceFull = true; syncNow(true);
       };
       btns.appendChild(save);
       if (f.key) {
@@ -5656,6 +5814,14 @@
       pill.onclick = () => openEventSheet(originalOf(ev));
       alldayStrip.appendChild(pill);
     });
+    // something that's over before the timeline starts (a plan back home while you're abroad)
+    dayAllEvents.filter(e => !e.contOf && !e.allDay && toEndMins(e.end) <= START_HOUR * 60).forEach(ev => {
+      const pill = document.createElement("span");
+      pill.className = `allday-pill ${ev.cal} ${kindClass(ev)}`;
+      pill.textContent = `${fmt12(ev.start)} ${ev.title}${ev.src && ev.src.note ? ` · ${ev.src.note}` : ""}`;
+      pill.onclick = () => openEventSheet(ev);
+      alldayStrip.appendChild(pill);
+    });
     const addAd = document.createElement("button");
     addAd.type = "button";
     addAd.className = "allday-add";
@@ -5667,6 +5833,19 @@
     containerEl.querySelector("#calGridLabel").textContent = targetDate === todayStr
       ? "Day Schedule"
       : dtObj.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
+
+    const dayFlight = flightOnDay(targetDate);
+    if (tzMatters(targetDate)) {
+      const row = containerEl.querySelector("#tzRow"), z = zoneForWall(targetDate, "12:00"), home = homeZone();
+      const chip = document.createElement("b"), other = document.createElement("span");
+      chip.textContent = dayFlight ? `${zoneCity(dayFlight.from || home)} → ${zoneCity(dayFlight.to)}` : `${zoneCity(z)} time`;
+      if (targetDate === todayStr && !dayFlight && z !== home) {
+        const w = msWall(Date.now(), home);
+        other.id = "tzOther";
+        other.textContent = `${zoneCity(home)}: ${parseDateStr(w.d).toLocaleDateString(undefined, { weekday: "short" })} ${fmt12(w.t)}`;
+      }
+      row.append(chip, other);
+    }
 
     const canvas = containerEl.querySelector("#calCanvas");
     canvas.style.height = ((END_HOUR - START_HOUR) * PX_PER_HOUR) + "px";
@@ -5796,8 +5975,14 @@
       blk.style.left = `calc(${leftPct}% + 4px)`;
       blk.style.width = `calc(${widthPct}% - 8px)`;
       if (ev.contOf) blk.classList.add("cont");
-      const timeTxt = ev.contOf ? `until ${fmt12(ev.end === "00:00" ? "23:59" : ev.end)}` : `${fmt12(ev.start)}${isCompact ? "" : " - " + fmt12(ev.realEnd || ev.end)}`;
-      blk.innerHTML = `<div class="b-title">${ev.contOf ? "↳ " : ""}${escHtml(ev.title)}${syncBadge}</div><div class="b-time">${timeTxt}</div>`;
+      const timeTxt = ev.contOf ? `until ${fmt12(ev.end === "00:00" ? "23:59" : ev.end)}` : `${fmt12(ev.start)}${isCompact ? "" : " - " + fmt12(ev.realEnd || ev.end)}${ev.src && ev.src.note ? ` · ${ev.src.note}` : ""}`;
+      const fl = !ev.contOf && ev.src && ev.src.fl;
+      let timeHtml = escHtml(timeTxt);
+      if (fl) {
+        const a = msWall(ev.src.S, fl.from), b = msWall(ev.src.E, fl.to), m = Math.round((ev.src.E - ev.src.S) / 60000);
+        timeHtml = `Leaves ${fmt12(a.t)} ${escHtml(zoneCity(fl.from))}<br>Lands ${fmt12(b.t)} ${escHtml(zoneCity(fl.to))}, ${b.d === a.d ? "same day" : parseDateStr(b.d).toLocaleDateString(undefined, { weekday: "short" })} · ${Math.floor(m / 60)}h ${m % 60}m`;
+      }
+      blk.innerHTML = `<div class="b-title">${ev.contOf ? "↳ " : ""}${escHtml(ev.title)}${syncBadge}</div><div class="b-time">${timeHtml}</div>`;
       if (ev.isSeq && targetDate === todayStr) {
         const g = routineGymSpan();
         if (g) {
@@ -5826,6 +6011,17 @@
       canvas.appendChild(blk);
     });
 
+    // the day of a flight home: from here down the clock is the other city's
+    if (dayFlight && msWall(dayFlight.e, dayFlight.to).d === targetDate) {
+      const m = Math.max(toMins(msWall(dayFlight.s, dayFlight.from || homeZone()).t) + 90, toMins(msWall(dayFlight.e, dayFlight.to).t));
+      if (m < (END_HOUR - 1) * 60) {
+        const ln = document.createElement("div");
+        ln.className = "tz-line";
+        ln.style.top = (((m - START_HOUR * 60) / 60) * PX_PER_HOUR + 4) + "px";
+        ln.textContent = `${zoneCity(dayFlight.to)} time from here`;
+        canvas.appendChild(ln);
+      }
+    }
     if (targetDate === todayStr) {
       const now = new Date();
       const nowMins = now.getHours() * 60 + now.getMinutes();
@@ -6920,6 +7116,7 @@
     $("evTimeRow").style.display = editingAllDay ? "none" : "grid";
     $("evCommuteWrap").style.display = editingAllDay ? "none" : "flex";
     updateDriveHint();
+    fillTzSel();
   }
   $("evAlldayToggle").onclick = () => {
     editingAllDay = !editingAllDay;
@@ -7134,6 +7331,7 @@
       realEnd: f.allDay ? "" : (f.realEnd || ""),
       cal: f.cal || "personal",
       repeat: f.repeat || "none",
+      tzPick: f.tzPick || "",
       reminder: f.reminder != null ? String(f.reminder) : String(state.defaultReminder || "default"),
       tag: f.tag || (isSocialTitle(f.title) ? "social" : "none")
     };
@@ -7246,9 +7444,10 @@
   }
   // When the event starts, from the form (all-day events start at midnight)
   function formStartDate() {
-    const d = parseDateStr($("evDate").value || state.selectedDate);
-    if (!editingAllDay) d.setHours(0, toMins($("evStart").value || "09:00"), 0, 0);
-    return d;
+    const ds = $("evDate").value || state.selectedDate;
+    if (editingAllDay) return parseDateStr(ds);
+    const hm = $("evStart").value || "09:00";
+    return new Date(wallMs(ds, hm, isFloatTitle($("evTitle").value) ? homeZone() : evTzPicked || zoneForWall(ds, hm)));
   }
   function toLocalInput(d) {
     const p = n => String(n).padStart(2, "0");
@@ -7301,6 +7500,21 @@
     };
   });
 
+  // Only shown when a time difference is involved. Starts on the zone of the place you'll be that day.
+  let evTzPicked = "";
+  function fillTzSel() {
+    const ds = $("evDate").value || state.selectedDate, hm = $("evStart").value || "12:00", wrap = $("evTzWrap");
+    const show = !editingAllDay && tzMatters(ds) && !isFloatTitle($("evTitle").value);
+    wrap.style.display = show ? "flex" : "none";
+    if (!show) { evTzPicked = ""; return; }
+    const auto = zoneForWall(ds, hm), list = [...new Set([auto, homeZone(), deviceTz()].concat(tzSegs().map(x => x.tz)).filter(Boolean))];
+    $("evTzSel").replaceChildren(...list.map(z => { const o = document.createElement("option"); o.value = z; o.textContent = `${zoneCity(z)} time`; return o; }));
+    $("evTzSel").value = evTzPicked && list.includes(evTzPicked) ? evTzPicked : auto;
+  }
+  $("evTzSel").onchange = () => { evTzPicked = $("evTzSel").value; };
+  ["evDate", "evStart"].forEach(id => $(id).addEventListener("change", fillTzSel));
+  $("evTitle").addEventListener("input", fillTzSel);
+
   function openEventSheet(ev = null, defaultStart = "15:00", defaultEnd = "16:00", prefillTitle = "", forceAllDay = false, showQuickAdd = false) {
     $("quickAddBox").style.display = showQuickAdd ? "block" : "none";
     $("qaPreview").innerHTML = quickAddPreview(parseQuickAdd($("qaInput").value));
@@ -7315,6 +7529,7 @@
     const endVal = ev && !ev.allDay ? (ev.realEnd || ev.end) : defaultEnd;
     $("evStart").value = startVal;
     $("evEnd").value = endVal;
+    evTzPicked = ev && !ev.allDay && (ev.tzPick || (ev.src && ev.src.z)) ? zoneOfEvent(ev) : ""; fillTzSel();
     $("evCal").value = ev ? ev.cal : "personal";
     syncDurationChipsWithTimes();
     selectedEvRepeat = (ev && ev.repeat) ? ev.repeat : "none";
@@ -7526,16 +7741,25 @@
     e.preventDefault();
     const title = $("evTitle").value.trim();
     if (!title) return;
-    const targetDate = $("evDate").value || state.selectedDate;
+    let targetDate = $("evDate").value || state.selectedDate;
     const location = $("evLocation").value.trim();
     const commuteMins = editingAllDay ? 0 : inferCommuteMins(title, location, selectedEvCommute);
-    const start = editingAllDay ? "00:00" : ($("evStart").value || "15:00");
+    let start = editingAllDay ? "00:00" : ($("evStart").value || "15:00");
     let end = editingAllDay ? "23:59" : ($("evEnd").value || fromMins(toMins(start) + 60));
     let realEnd = "";
     if (!editingAllDay && end !== "00:00" && toMins(end) <= toMins(start)) {
       // 10 PM - 1 AM, 11:25 AM - 2:35 AM: runs past midnight. Anything else is a typo -> one hour.
       if (toMins(start) >= 11 * 60 && toMins(end) <= 12 * 60) { realEnd = end; end = "00:00"; }
       else end = fromMins(toMins(start) + 60);
+    }
+    let tzPick = "";
+    if (!editingAllDay && evTzPicked && !isFloatTitle(title)) {
+      // typed in another city's time: put it where it falls on your own clock
+      const last = realEnd || end, sMs = wallMs(targetDate, start, evTzPicked);
+      const eMs = wallMs(toMins(last) <= toMins(start) ? addDaysStr(targetDate, 1) : targetDate, last, evTzPicked);
+      const z = zoneAt(sMs), a = msWall(sMs, z), b = msWall(eMs, z);
+      targetDate = a.d; start = a.t; end = b.t; realEnd = ""; tzPick = z;
+      if (b.d > a.d && b.t !== "00:00") { realEnd = b.t; end = "00:00"; }
     }
     const cal = $("evCal").value;
     let localId;
@@ -7547,7 +7771,7 @@
       if (target.gcalId) state.eventCommuteOverrides[target.gcalId] = selectedEvCommute;
       const oldDate = target.date;
       const following = selectedEvScope === "following" && target.seriesId && target.gcalId;
-      const changes = { title, location, commuteMins, commuteMode: selectedEvCommute, allDay: editingAllDay, start, end, realEnd, cal, reminder: selectedEvAlert, tag: selectedEvTag };
+      const changes = { title, location, commuteMins, commuteMode: selectedEvCommute, allDay: editingAllDay, start, end, realEnd, cal, reminder: selectedEvAlert, tag: selectedEvTag, tzPick };
       Object.assign(target, changes, { date: targetDate });
       if (following) {
         // Show the change on the later copies right away; Google sends the real ones on the next sync
@@ -7561,7 +7785,7 @@
       else queueEventInsert(target); // never reached Google (pending or failed): try again
       localId = target.id;
     } else {
-      localId = createEventLocal({ title, date: targetDate, start, end, realEnd, allDay: editingAllDay, location, cal, repeat: selectedEvRepeat, commuteMode: selectedEvCommute, reminder: selectedEvAlert, tag: selectedEvTag });
+      localId = createEventLocal({ title, date: targetDate, start, end, realEnd, allDay: editingAllDay, location, cal, repeat: selectedEvRepeat, commuteMode: selectedEvCommute, reminder: selectedEvAlert, tag: selectedEvTag, tzPick });
     }
     state.selectedDate = targetDate;
     saveState();
@@ -8152,6 +8376,8 @@
   setInterval(() => {
     minuteTicks++;
     if (performDailyRolloverIfNeeded()) renderAll();
+    const tzo = $("tzOther");
+    if (tzo) { const w = msWall(Date.now(), homeZone()); tzo.textContent = `${zoneCity(homeZone())}: ${parseDateStr(w.d).toLocaleDateString(undefined, { weekday: "short" })} ${fmt12(w.t)}`; }
     const nowLine = $("liveNowLine");
     if (nowLine) {
       const now = new Date();
