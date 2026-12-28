@@ -175,6 +175,11 @@
   #seqEndReason { width: 100%; box-sizing: border-box; font-size: 14px; padding: 9px 11px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--text); }
   .seq-end-btns { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; }
   .seq-end-go { font: inherit; font-weight: 700; font-size: 13px; padding: 8px 14px; border-radius: 10px; border: 0; background: var(--danger, #e8705f); color: #fff; }
+  .lift-slot:empty { display: none; }
+  .lift-slot { margin-top: 10px; padding: 9px 12px; border-radius: 11px; background: color-mix(in srgb, var(--k-gym) 14%, transparent); font-size: 13px; line-height: 1.4; }
+  .lift-slot b { display: block; font-weight: 700; overflow-wrap: anywhere; }
+  .lift-slot .lift-tip { color: var(--muted); margin-top: 2px; overflow-wrap: anywhere; }
+  .lift-slot a { display: inline-block; padding: 8px 0 3px; color: var(--k-gym); font-weight: 700; text-decoration: none; }
   .seq-foot {
     display: flex; justify-content: space-between; align-items: center;
     margin-top: 8px; padding-top: 7px; border-top: 1px solid var(--line); font-size: 12px;
@@ -1230,7 +1235,7 @@
       <h3>Places &amp; drive times</h3>
       <p>Drive times come from Google Maps. An event goes to a place when its location or title has one of the place’s words; a typed address works too. Drives start from your last event if it ended within 90 minutes, otherwise from Home.</p>
       <label class="rule-lbl">Places <span>Name +parking minutes = address | words. Add “tolls” after the name to always plan with tolls. Keep a place called Home.</span></label>
-      <textarea class="rule-box" data-rule="places" rows="7"></textarea>
+      <textarea class="rule-box" data-rule="places" rows="7" placeholder="Home = your address | home"></textarea>
       <div id="placesStatus" class="places-status"></div>
     </div>
     <div class="settings-card" id="rulesCard">
@@ -1267,7 +1272,7 @@
       <button type="button" class="secondary-btn" id="restoreDismissedBtn" style="font-size:13px; color:var(--muted);">Restore Dismissed Calendar Tasks</button>
       <input type="file" id="importFileInput" accept="application/json" style="display:none;">
     </div>
-    <div class="app-version">Today app v5.44 · Dec 27, 2026</div>
+    <div class="app-version">Today app v5.45 · Dec 28, 2026</div>
   </section>
 </main>
 
@@ -1287,6 +1292,7 @@
       </div>
       <button type="button" class="seq-done-btn" id="seqDoneBtn">Done</button>
     </div>
+    <div class="lift-slot" id="liftSlot"></div>
     <div class="seq-foot">
       <button type="button" class="text-link" id="toggleSeqDrawer">Routine settings ▾</button>
       <span class="seq-foot-actions">
@@ -1700,7 +1706,7 @@
   const DEFAULT_RULES = {
     rampTriggers: "Work Shift = work, shift (no gym)\nSchool Day = class, meeting with konyar\nWinter Break = *",
     gymRestDays: "Fri, Sun",
-    places: "Home = 213 Preston Rd, TX 75065 | home\nGym = Shiloh Gym | gym, workout\nUTD +10 tolls = University of Texas at Dallas, Richardson | utd, ut dallas, campus, class, lecture, konyar\nChurch = Bethany Presbyterian Church | church, worship\nWork +5 = 1100 Commerce St, Dallas | work, shift\nLifegroup +5 = 301 W Las Colinas Blvd, Irving, TX 75039 | lifegroup, life group",
+    places: "", // kept out of this public file: your places are saved in Settings and synced privately through Drive
     commute: "0 = home, bunk, virtual, zoom, online\n40 = campus, utd, ut dallas, work, shift, konyar, class\n25 = church, leader, lifegroup, dinner, coffee, boba, pickleball, padel",
     dueEarly: "sysm 6305 + reading = 1\nsysm 6305 + quiz = 1",
     prepTasks: "",
@@ -2566,6 +2572,26 @@
 
   // Each widget tap can open another Safari tab of this app. Tabs share storage but
   // each keeps its own copy in memory, so a tab coming back must pick up what others saved.
+  // On the gym step, show what Lift Log has planned. Lift Log saves a small summary in this same
+  // browser; Today only reads it, and shows nothing if it's missing, old or broken.
+  function fillLiftSlot(el) {
+    if (!el) return;
+    el.replaceChildren();
+    if (!el.dataset.on) return;
+    let d = null;
+    try { d = JSON.parse(localStorage.getItem("liftlog.today") || "null").days[todayStr]; } catch (e) {}
+    if (!d || (!d.done && !d.first)) return;
+    const add = (tag, cls, text) => { const x = document.createElement(tag); if (cls) x.className = cls; x.textContent = text; el.appendChild(x); return x; };
+    if (d.done) add("b", "", "Workout logged ✓");
+    else {
+      add("b", "", `${d.name ? d.name + " · " : ""}start with ${d.first}, ${d.sets}`);
+      if (d.tip) add("div", "lift-tip", d.tip);
+    }
+    add("a", "", "Open Lift Log ›").href = "../lift-log/";
+  }
+  const refillLift = () => document.querySelectorAll(".lift-slot").forEach(fillLiftSlot);
+  window.addEventListener("storage", e => { if (e.key === "liftlog.today") refillLift(); });
+  window.addEventListener("pageshow", refillLift);
   const TAB_ID = Math.random().toString(36).slice(2);
   const SAVED_BY_KEY = STORE_KEY + "_savedBy";
   let otherTabSaved = false;
@@ -5231,6 +5257,9 @@
             } });
         }
       }
+      const liftSlot = containerEl.querySelector("#liftSlot");
+      liftSlot.dataset.on = nextIdx !== -1 && !endedToday(preset) && GYM_RE.test(activeSteps[nextIdx].text) ? "1" : "";
+      fillLiftSlot(liftSlot);
       animateSeqCard(containerEl, presetKey, activeSteps, nextIdx, isStarted);
       const drawer = containerEl.querySelector("#seqDrawer");
       const drawerToggle = containerEl.querySelector("#toggleSeqDrawer");
@@ -7714,7 +7743,7 @@
   });
   $("resetRulesBtn").onclick = () => {
     captureUndoSnapshot("Reset rules");
-    state.rules = Object.assign({}, DEFAULT_RULES);
+    state.rules = Object.assign({}, DEFAULT_RULES, { places: rules().places }); // places aren't in the code, so keep them
     saveState();
     renderSettingsView();
     toast("Rules reset", true);
