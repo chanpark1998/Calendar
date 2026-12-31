@@ -1278,7 +1278,7 @@
       <button type="button" class="secondary-btn" id="restoreDismissedBtn" style="font-size:13px; color:var(--muted);">Restore Dismissed Calendar Tasks</button>
       <input type="file" id="importFileInput" accept="application/json" style="display:none;">
     </div>
-    <div class="app-version">Today app v5.46 · Dec 28, 2026</div>
+    <div class="app-version">Today app v5.48 · Dec 31, 2026</div>
   </section>
 </main>
 
@@ -2581,7 +2581,7 @@
     "completedAutoIds", "dismissedAutoIds", "tasks", "lastActiveDate", "lastRampAutoDate",
     "rampAutoPreset", "rampAutoReason", "convertedEventIds", "doneLog", "lastReviewWeek", "rampEnds", "deletedTasks",
     "autoDueOverrides", "routineOffDays", "deletedPresets", "sleepLog", "reviewTry", "awayRanges", "awayIgnored",
-    "autoDoneState", "homeTz"
+    "autoDoneState", "homeTz", "tapSeq", "windLog", "windOff", "rampExtra", "teethStep"
   ];
   function cloudSnapshot() {
     const o = {};
@@ -2648,6 +2648,9 @@
         .sort((x, y) => (x.date < y.date ? -1 : x.date > y.date ? 1 : 0)).slice(-400);
     }
     keepRamp.autoDoneState = mergeAutoDone(state.autoDoneState, d.autoDoneState);
+    keepRamp.tapSeq = Math.max(state.tapSeq || 0, d.tapSeq || 0);
+    keepRamp.windLog = Object.assign({}, d.windLog || {}, state.windLog || {});
+    keepRamp.windOff = Object.assign({}, d.windOff || {}, state.windOff || {});
     if (state.homeTz && !d.homeTz) keepRamp.homeTz = state.homeTz;
     CLOUD_FIELDS.forEach(k => { if (d[k] !== undefined && k !== "tasks" && k !== "deletedTasks") state[k] = d[k]; });
     Object.assign(state, keepDone, keepRamp);
@@ -3206,9 +3209,17 @@
     const failures = applyOpResults(ops, res.results || []);
     handleCloud(res.cloud);   // settings from Drive first, so Google data is merged on top
     ingestRemote(res);
+    try { addTeethOnce(); noteWindOff(); if (takeTaps(res.taps)) postStatusSoon(); } catch (e) { console.error("taps", e); }
+    sendQueuedTaps();
     if ("coach" in res) takeCoachNote(res.coach);
     state.lastSyncAt = new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
     applyAutoRampIfNeeded(false);
+    // The day's ramp may have been picked before the calendar arrived (Work missing, so the break ramp).
+    // Pick again while it's untouched, unless you switched it yourself.
+    if (state.lastRampAutoDate === todayStr && state.activePreset === state.rampAutoPreset && !Object.values(state.presets).some(startedToday)) {
+      const rec = autoSelectRampForDate(todayStr);
+      if (rec.preset !== state.rampAutoPreset) applyAutoRampIfNeeded(true);
+    }
     saveState();
     // Background syncs that changed nothing don't redraw the screen (no jumps, no lost clicks)
     if (viewSignature() !== sigBefore || !silent) renderAll();
@@ -4057,12 +4068,14 @@
     return last;
   }
   function avgStepMins(presetKey, step) {
+    // days from before teeth joined the shower step: count about 4 minutes more
+    const plus = x => (TEETH_STEP === step.text && x.text !== step.text ? 4 : 0);
     const vals = (state.rampLog || [])
       .filter(e => e.preset === presetKey)
       .slice(-14)
       .map(e => (e.steps || []).find(x => x.id === step.id || x.text === step.text))
       .filter(x => x && x.mins > 0)
-      .map(x => x.mins);
+      .map(x => x.mins + plus(x));
     return vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null;
   }
   function estStepMins(presetKey, step) {
@@ -4392,6 +4405,136 @@
     return Object.values(by);
   }
 
+  // ---------- Taps from the widget and Lift Log ----------
+  // One day's ramp = what the app last sent + every tap since then, replayed in order ("event log").
+  // Replaying can't double-count: a step that's already done ignores a second "done".
+  // The same function runs in the app, the widget and the Apps Script, so all three always agree.
+  const RAMP_TRAVEL = /^(return|head|drive|come|leave)\b/i;
+  const rampIsTravel = t => RAMP_TRAVEL.test(t || '') && !/shower|gym|walk|bible/i.test(t || '');
+  function foldRamp(day, taps, date, seenN) {
+    if (!day || !day.steps) return null;
+    const r = JSON.parse(JSON.stringify(day)), open = s => !s.done;
+    const mark = (s, at, skip) => { if (s && !s.done) { s.done = true; s.at = Math.max(at, r.startedAt || 0); s.skipped = Boolean(skip); } };
+    const begin = at => { if (r.startedAt) return; r.startedAt = at; for (const s of r.steps) { if (!rampIsTravel(s.text)) break; mark(s, at); } };
+    const gymStep = () => r.steps.find(s => /\bgym\b/i.test(s.text));
+    (taps || []).filter(t => t.date === date && !(t.n && t.n <= (seenN || 0)) && (!t.preset || t.preset === r.key))
+      .sort((a, b) => a.at - b.at || (a.n || 1e9) - (b.n || 1e9)).forEach(t => {
+        const g = gymStep();
+        if (t.kind === 'start') begin(t.at);
+        else if (t.kind === 'done' || t.kind === 'skip') { begin(t.at); mark(r.steps.find(s => s.id === t.step), t.at, t.kind === 'skip'); }
+        else if (t.kind === 'gymS') {   // first set logged: anything before the gym is behind you. Never starts a ramp.
+          r.gym = Object.assign({}, r.gym, { s: t.at });
+          if (r.startedAt && !r.ended && g && !g.done) for (const s of r.steps) { if (s === g) break; mark(s, t.at); }
+        } else if (t.kind === 'gymE') { r.gym = Object.assign({}, r.gym, { e: t.at }); if (r.startedAt && !r.ended) mark(g, t.at); }
+        else if (t.kind === 'fill' && r.gym && r.gym.s && !r.startedAt) {   // forgot to start: count from the gym
+          begin(r.gym.s); r.filled = true;
+          if (g) { for (const s of r.steps) { if (s === g) break; mark(s, r.gym.s); } if (r.gym.e) mark(g, r.gym.e); }
+        } else if (t.kind === 'nofill') r.nofill = true;
+      });
+    r.current = r.startedAt && !r.ended ? r.steps.find(open) || null : null;
+    r.lastMark = r.steps.reduce((m, s) => s.done && s.at ? Math.max(m, s.at) : m, r.startedAt || 0);
+    r.finished = Boolean(r.startedAt && !r.steps.some(open));
+    return r;
+  }
+
+  // Teeth and shower are one step (one tap). Changes the plain "Shower" step in the break and work ramps, once.
+  const TEETH_STEP = "Brush teeth + shower";
+  function addTeethOnce() {
+    if (state.teethStep || !state.cloudSeen) return;
+    state.teethStep = true;
+    ["break", "work"].forEach(k => ((state.presets[k] || {}).steps || []).forEach(st => { if (/^shower$/i.test(String(st.text).trim())) st.text = TEETH_STEP; }));
+  }
+  // A day's ramp in the small form the widget uses
+  function rampDay(ds, key, preset, gym) {
+    const today = ds === todayStr, on = today && startedToday(preset), x = today && state.rampExtra && state.rampExtra.date === ds ? state.rampExtra : {};
+    const p = on && isPaused(preset) ? todaysPauses(preset).find(q => !q.e) : null;
+    return { key, name: preset.name, launch: preset.launchTime, off: Boolean(!on && routineOffReason(ds)),
+      startedAt: on ? Date.parse(preset.startedAt) : 0, ended: today && endedToday(preset), paused: p ? Date.parse(p.s) : 0,
+      gym: x.gym || null, nofill: Boolean(x.nofill),
+      steps: preset.steps.filter(st => gym || !/\bgym\b/i.test(st.text)).map(st => Object.assign({ id: st.id, text: st.text, est: Math.round(estStepMins(key, st)) },
+        today && st.done ? { done: true, at: Date.parse(st.doneAt) || 0, skipped: Boolean(st.skipped) } : {})) };
+  }
+  // Today and the next few days, so the widget knows the ramp before you've opened the app
+  function rampDays() {
+    const out = {};
+    for (let i = 0; i < 4; i++) {
+      const ds = addDaysStr(todayStr, i);
+      if (!i) { const { key, preset } = todaysRoutinePreset(); out[ds] = rampDay(ds, key, preset, state.includeGym); continue; }
+      const rec = autoSelectRampForDate(ds), preset = state.presets[rec.preset];
+      if (preset) out[ds] = rampDay(ds, rec.preset, preset, rec.gym);
+    }
+    return out;
+  }
+  // Minutes of driving before each plan, for "leave by"
+  function driveBefore() {
+    const out = {};
+    for (let i = 0; i < 4; i++) {
+      const ds = addDaysStr(todayStr, i);
+      const day = visibleEvents().filter(e => e.date === ds && !e.allDay).map(e => ({ ...e, sMin: toMins(e.start), eMin: toEndMins(e.end), commuteMins: e.commuteMins ?? inferCommuteMins(e.title, e.location || "", "auto") }));
+      computeEffectiveBuffers(day).forEach(e => { if (e._preBuf > 0) out[`${ds}|${e.start}|${String(e.title || "").trim()}`] = Math.round(e._preBuf); });
+    }
+    return out;
+  }
+  function takeTaps(taps) {
+    const fresh = (taps || []).filter(t => t && t.n > (state.tapSeq || 0));
+    if (!fresh.length) return false;
+    fresh.filter(t => t.kind === "wind").forEach(t => { state.windLog = Object.assign({}, state.windLog, { [t.date]: t.at }); });
+    const ramp = fresh.filter(t => t.kind !== "wind");
+    [...new Set(ramp.map(t => t.date))].filter(ds => ds <= todayStr).sort().forEach(ds => {
+      const mine = ramp.filter(t => t.date === ds), named = mine.find(t => t.preset);
+      if (ds === todayStr) {
+        const cur = todaysRoutinePreset(), key = named && !startedToday(cur.preset) && state.presets[named.preset] ? named.preset : cur.key, preset = state.presets[key];
+        const f = foldRamp(rampDay(ds, key, preset, state.includeGym), mine, ds, 0);
+        if (!f) return;
+        state.rampExtra = { date: ds, gym: f.gym || null, nofill: Boolean(f.nofill) };
+        if (!f.startedAt || endedToday(preset)) return;
+        if (!startedToday(preset)) { preset.startedAt = new Date(f.startedAt).toISOString(); preset.endedAt = ""; preset.pauses = []; state.activePreset = key; }
+        let moved = 0;
+        f.steps.forEach(s => {
+          const st = preset.steps.find(q => q.id === s.id);
+          if (!st || st.done || !s.done) return;
+          st.done = true; st.doneAt = new Date(s.at).toISOString(); moved = Math.max(moved, s.at);
+          if (s.skipped) st.skipped = true; else delete st.skipped;
+        });
+        // a step checked off while paused means you were back at it
+        if (moved) (preset.pauses || []).forEach(q => { if (!q.e && Date.parse(q.s) < moved) q.e = new Date(moved).toISOString(); });
+      } else if (named && state.presets[named.preset]) {
+        // a day that's over: rebuild it from the history, add the taps, save it back
+        const key = named.preset, p = state.presets[key], old = (state.rampLog || []).find(e => e.date === ds && e.preset === key);
+        let at = old ? Date.parse(old.startedAt) : 0;
+        const day = { key, startedAt: at, gym: null, steps: p.steps.map(st => ({ id: st.id, text: st.text })) };
+        (old ? old.steps : []).forEach(x => { const s = day.steps.find(q => q.id === x.id); at += x.mins * 60000; if (s) { s.done = true; s.at = at; } });
+        const f = foldRamp(day, mine, ds, 0);
+        if (!f || !f.startedAt) return;
+        const tmp = { startedAt: new Date(f.startedAt).toISOString(), pauses: [], endedAt: old && old.endedEarly && !f.finished ? new Date(f.lastMark).toISOString() : "",
+          steps: f.steps.map(s => ({ id: s.id, text: s.text, done: Boolean(s.done), doneAt: s.at ? new Date(s.at).toISOString() : "", skipped: s.skipped || Boolean(old && (old.skipped || []).includes(s.text)) })) };
+        logRoutineDay(key, tmp, ds);
+        if (f.finished) state.rampEnds = (state.rampEnds || []).filter(e => !(e.date === ds && e.preset === key));
+      }
+    });
+    state.tapSeq = Math.max(...fresh.map(t => t.n));
+    return true;
+  }
+  // Nights when something ran past lights out aren't counted. Saved, because old events drop off after a week.
+  function noteWindOff() {
+    const M = 60000;
+    for (let i = 1; i <= 6; i++) {
+      const ds = addDaysStr(todayStr, -i);
+      if ((state.windOff || {})[ds] || (state.windLog || {})[ds]) continue;
+      const evs = visibleEvents().filter(e => !e.allDay && e.date === ds), lo = evs.find(e => /^lights[\s-]?out\b/i.test(String(e.title || "").trim()));
+      if (!lo) continue;
+      const at = toMins(lo.start), late = evs.some(e => !/^(free time|wind[\s-]?down|lights[\s-]?out|wake[\s-]?up)\b/i.test(String(e.title || "").trim()) && toMins(e.start) < at && toEndMins(e.end) >= at);
+      if (late) state.windOff = Object.assign({}, state.windOff, { [ds]: 1 });
+    }
+  }
+  function windDay(ds) {
+    const log = state.windLog || {}, since = Object.keys(log).sort()[0];
+    if (log[ds]) return "done";
+    if (awayOn(ds)) return "away";
+    if (ds === todayStr) return "pending";
+    return !since || ds < since || (state.windOff || {})[ds] ? "off" : "missed";   // counting starts with your first tap
+  }
+
   // ---------- Habit days (from routine checkoffs) ----------
   const GYM_RE = /\bgym\b|workout|\blift/i;
   const DEVO_RE = /bible|devotion|reflection|quiet time|\bpray|scripture|daily reading/i;
@@ -4437,10 +4580,10 @@
     const routine = routineDayStatus(ds);
     const pend = ds === todayStr;
     const gymDone = habitStepDone(ds, GYM_RE), devoDone = habitStepDone(ds, DEVO_RE);
-    if (awayOn(ds)) return { d: ds, away: true, routine: routine === "done" ? "done" : "away", gym: gymDone ? "done" : "away", devo: devoDone ? "done" : "away" };
+    if (awayOn(ds)) return { d: ds, away: true, routine: routine === "done" ? "done" : "away", gym: gymDone ? "done" : "away", devo: devoDone ? "done" : "away", wind: windDay(ds) };
     const gym = gymDone ? "done" : !gymPlannedOn(ds) ? "off" : pend ? "pending" : "missed";
     const devo = devoDone ? "done" : routine === "off" ? "off" : pend ? "pending" : "missed";
-    return { d: ds, routine, gym, devo };
+    return { d: ds, routine, gym, devo, wind: windDay(ds) };
   }
 
   // rolling: the last 7 days up to yesterday (for the Habits tab), instead of last Monday-Sunday
@@ -4952,7 +5095,8 @@
     const rows = [
       { key: "routine", name: "Routine", sub: "planned days" },
       { key: "gym", name: "Gym", sub: gymDaysLabel || "planned days" },
-      { key: "devo", name: "Devotional", sub: "daily" }];
+      { key: "devo", name: "Devotional", sub: "daily" },
+      { key: "wind", name: "Wind down", sub: "face, teeth" }];
     rows.forEach((r, i) => {
       if (i) grid.appendChild(el("div", "sep"));
       const nm = el("div", "nm", r.name); nm.appendChild(el("small", "", r.sub)); grid.appendChild(nm);
@@ -4974,7 +5118,7 @@
     if (hd.some(h => h.away)) { const sa = el("span"); const ia = el("i", "hb-away-sw"); sa.append(ia, document.createTextNode("away")); lg.appendChild(sa); }
     const sp = el("span"); const i = el("i"); i.style.border = "1px dashed var(--line)"; sp.append(i, document.createTextNode("not planned")); lg.appendChild(sp);
     gc.appendChild(lg);
-    gc.appendChild(el("div", "hb-empty", "Counted from the steps you check off in your morning routine.")).style.cssText = "font-size:11px;margin-top:6px";
+    gc.appendChild(el("div", "hb-empty", "Counted from your morning routine, plus one tap on the wind down widget.")).style.cssText = "font-size:11px;margin-top:6px";
 
     // sleep
     const sc = card();
@@ -8133,6 +8277,8 @@
     const routineOff = !started && routineOffReason(todayStr);
     return {
       date: todayStr,
+      ramps: rampDays(), drives: driveBefore(), tapSeq: state.tapSeq || 0,
+      wind: Object.keys(state.windLog || {}).filter(d => d >= addDaysStr(todayStr, -1)),
       routine: {
         name: preset.name,
         total: routineOff ? 0 : steps.length,
@@ -8262,6 +8408,17 @@
     }, 2500);
   }
 
+  // Lift Log couldn't send a set (no signal at the gym): it leaves it here and Today sends it
+  async function sendQueuedTaps() {
+    let q = [];
+    try { q = JSON.parse(localStorage.getItem("today.taps") || "[]"); } catch (e) {}
+    if (!q.length) return;
+    const r = await callBackend("tap", { taps: q });
+    if (!r || !r.ok) return;
+    const ids = new Set(q.map(t => t.id));
+    try { localStorage.setItem("today.taps", JSON.stringify(JSON.parse(localStorage.getItem("today.taps") || "[]").filter(t => !ids.has(t.id)))); } catch (e) {}
+    if (takeTaps(r.taps)) { saveState(); renderAll(); postStatusSoon(); }
+  }
   let lastAutoSync = 0;
   function autoSyncIfPossible() {
     if (!backendReady()) return;
